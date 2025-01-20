@@ -10,13 +10,15 @@ contract MATToken is ERC20Upgradeable {
     address[] public _pools;
     uint256 public _lastRewardDistributionBlock;
     PoolOwnership public ownershipNFT;
+    address public owner;
 
-    // Initialize the contract
-    function initialize(string memory name, string memory symbol, address[] memory pools) public initializer {
-        __ERC20_init(name, symbol);
+    function initialize(string memory _name, string memory _symbol, address _owner, uint256 _amount)
+        public initializer {
+        __ERC20_init(_name, _symbol);
         _lastRewardDistributionBlock = block.number;
-        _pools = pools;
+        owner = _owner;
         ownershipNFT = new PoolOwnership(address(this));
+        _mint(owner, _amount);
     }
 
     function rewardDistribution() external {
