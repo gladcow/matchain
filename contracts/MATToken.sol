@@ -7,6 +7,7 @@ import "./PoolOwnership.sol";
 
 contract MATToken is ERC20Upgradeable {
     uint256 constant public MIN_POOL_SELFSTAKE = 1_000_000;
+    uint256 constant public MAX_POOL_NUMBER = 21;
     address[] public _pools;
     uint256 public _lastRewardDistributionBlock;
     PoolOwnership public ownershipNFT;
@@ -25,19 +26,26 @@ contract MATToken is ERC20Upgradeable {
         uint256 blocksPassed = block.number - _lastRewardDistributionBlock;
         require(blocksPassed > 0, "No blocks passed since last distribution");
 
+
+        Pool[] activePools;
         uint256 totalStaked;
         for (uint256 i = 0; i < _pools.length; i++) {
             Pool pool = Pool(_pools[i]);
+            if (!pool.active())
+                continue;
+            activePools.push(pool);
             totalStaked += pool.totalStake();
+            if (activePools.length == MAX_POOL_NUMBER)
+                break;
         }
 
         uint256 rewardAmount = blocksPassed * 1e18 / 3; // 3 token per block, TODO: use config
 
-        for (uint256 i = 0; i < _pools.length; i++) {
-            Pool pool = Pool(_pools[i]);
+        for (uint256 i = 0; i < activePools.length; i++) {
+            Pool pool = activePools[i];
             // distribute owner reward
             address poolOwner = pool.owner();
-            uint256 amount = rewardAmount / 42 ;
+            uint256 amount = rewardAmount / (activePools.length * 2) ;
             _mint(poolOwner, amount);
             // distribute pool reward
             amount = rewardAmount / 2 * pool.totalStake() / totalStaked;
