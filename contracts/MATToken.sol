@@ -2,16 +2,20 @@
 pragma solidity ^0.8.10;
 
 import "@openzeppelin/contracts-upgradeable/token/ERC20/ERC20Upgradeable.sol";
-import "./Pool.sol";
+import "./StakingPool.sol";
 import "./PoolOwnership.sol";
 
+uint256 constant MIN_POOL_SELFSTAKE = 1_000_000;
+
 contract MATToken is ERC20Upgradeable {
-    uint256 constant public MIN_POOL_SELFSTAKE = 1_000_000;
     uint256 constant public MAX_POOL_NUMBER = 21;
     address[] public _pools;
     uint256 public _lastRewardDistributionBlock;
     PoolOwnership public ownershipNFT;
     address public owner;
+
+    // reserve some gap for the future upgrades
+    uint256[25] private __reserved;
 
     function initialize(string memory _name, string memory _symbol, address _owner, uint256 _amount)
         public initializer {
@@ -27,13 +31,15 @@ contract MATToken is ERC20Upgradeable {
         require(blocksPassed > 0, "No blocks passed since last distribution");
 
 
-        Pool[] activePools;
+        StakingPool[MAX_POOL_NUMBER] memory activePools;
+        uint256 poolIndex;
         uint256 totalStaked;
         for (uint256 i = 0; i < _pools.length; i++) {
-            Pool pool = Pool(_pools[i]);
+            StakingPool pool = StakingPool(_pools[i]);
             if (!pool.active())
                 continue;
-            activePools.push(pool);
+            activePools[poolIndex] = pool;
+            poolIndex++;
             totalStaked += pool.totalStake();
             if (activePools.length == MAX_POOL_NUMBER)
                 break;
@@ -41,8 +47,8 @@ contract MATToken is ERC20Upgradeable {
 
         uint256 rewardAmount = blocksPassed * 1e18 / 3; // 3 token per block, TODO: use config
 
-        for (uint256 i = 0; i < activePools.length; i++) {
-            Pool pool = activePools[i];
+        for (uint256 i = 0; i < poolIndex; i++) {
+            StakingPool pool = activePools[i];
             // distribute owner reward
             address poolOwner = pool.owner();
             uint256 amount = rewardAmount / (activePools.length * 2) ;
@@ -55,13 +61,13 @@ contract MATToken is ERC20Upgradeable {
         _lastRewardDistributionBlock = block.number;
     }
 
-    function mintPool(address owner) external returns (address) {
+    function mintPool(address poolOwner) external returns (address) {
         require(balanceOf(msg.sender) >= MIN_POOL_SELFSTAKE, "insufficient token balance");
-        Pool p = new Pool();
+        StakingPool p = new StakingPool();
         address poolAddress = address(p);
-        ownershipNFT.mintPoolNFT(owner,  poolAddress);
+        ownershipNFT.mintPoolNFT(poolOwner,  poolAddress);
         _transfer(msg.sender, poolAddress, MIN_POOL_SELFSTAKE);
-        p.initialize(ownershipNFT);
+        p.initialize(ownershipNFT, this, MIN_POOL_SELFSTAKE);
         _pools.push(poolAddress);
         return poolAddress;
     }
