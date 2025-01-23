@@ -4,16 +4,13 @@ pragma solidity ^0.8.10;
 import "@openzeppelin/contracts/token/ERC721/ERC721.sol";
 import "@openzeppelin/contracts/utils/Strings.sol";
 
-interface ITokenURIManagement {
-    function setTokenURI(uint256 tokenId, string memory newUri) external;
-    event TokenURIUpdated(uint256 indexed tokenId, string newUri);
-}
-
-contract PoolOwnership is ERC721, ITokenURIManagement {
+contract PoolOwnership is ERC721 {
     using Strings for uint256;
     
     address public owner;
     mapping(uint256 => string) private _tokenURIs;
+
+    event TokenURIUpdated(uint256 indexed tokenId, string newUri);
 
     constructor(address _owner) ERC721("PoolOwnership", "OWNNFT") {
         owner = _owner;
@@ -24,7 +21,7 @@ contract PoolOwnership is ERC721, ITokenURIManagement {
         _safeMint(to, uint160(pool));
     }
 
-    function setTokenURI(uint256 tokenId, string memory newUri) external override {
+    function setTokenURI(uint256 tokenId, string memory newUri) external {
         address tokenOwner = ownerOf(tokenId);
         require(
             tokenOwner == _msgSender() || 
