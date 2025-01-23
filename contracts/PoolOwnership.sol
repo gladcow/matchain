@@ -16,9 +16,14 @@ contract PoolOwnership is ERC721 {
         owner = _owner;
     }
 
-    function mintPoolNFT(address to, address pool) external {
+    function mintPoolNFT(address to, address pool, string memory initialTokenURI) external {
         require(msg.sender == owner, "Only owner can mint");
-        _safeMint(to, uint160(pool));
+        uint256 tokenId = uint160(pool);
+        _safeMint(to, tokenId);
+        if (bytes(initialTokenURI).length > 0) {
+            _tokenURIs[tokenId] = initialTokenURI;
+            emit TokenURIUpdated(tokenId, initialTokenURI);
+        }
     }
 
     function setTokenURI(uint256 tokenId, string memory newUri) external {

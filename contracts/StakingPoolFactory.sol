@@ -17,11 +17,11 @@ contract StakingPoolFactory is Initializable, OwnableUpgradeable {
         token = _token;
     }
 
-    function mintPool(address poolOwner) external returns (address) {
+    function mintPool(address poolOwner, string memory initialTokenURI) external returns (address) {
         require(token.balanceOf(msg.sender) >= MIN_POOL_SELFSTAKE, "insufficient token balance");
         StakingPool p = new StakingPool();
         address poolAddress = address(p);
-        ownershipNFT.mintPoolNFT(poolOwner,  poolAddress);
+        ownershipNFT.mintPoolNFT(poolOwner, poolAddress, initialTokenURI);
         token.registerNewPool(poolAddress,  msg.sender);
         p.initialize(ownershipNFT, token, MIN_POOL_SELFSTAKE);
         return poolAddress;

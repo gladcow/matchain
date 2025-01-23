@@ -21,10 +21,19 @@ describe("PoolOwnership", function () {
     }
 
     describe("NFT Minting", function () {
+        it("Should set initial URI when minting", async function () {
+            const { poolOwnership, poolOwner, poolAddress } = await loadFixture(deployFixture);
+            const initialURI = "ipfs://QmInitialMetadata";
+
+            await poolOwnership.mintPoolNFT(poolOwner.address, poolAddress, initialURI);
+            expect(await poolOwnership.tokenURI(BigInt(poolAddress))).to.equal(initialURI);
+        });
+
+
         it("Should allow contract owner to mint NFT", async function () {
             const { poolOwnership, poolOwner, poolAddress } = await loadFixture(deployFixture);
 
-            await expect(poolOwnership.mintPoolNFT(poolOwner.address, poolAddress))
+            await expect(poolOwnership.mintPoolNFT(poolOwner.address, poolAddress, ""))
                 .to.not.be.reverted;
 
             expect(await poolOwnership.ownerOf(BigInt(poolAddress)))
@@ -34,7 +43,7 @@ describe("PoolOwnership", function () {
         it("Should not allow non-owner to mint NFT", async function () {
             const { poolOwnership, otherAccount, poolOwner, poolAddress } = await loadFixture(deployFixture);
 
-            await expect(poolOwnership.connect(otherAccount).mintPoolNFT(poolOwner.address, poolAddress))
+            await expect(poolOwnership.connect(otherAccount).mintPoolNFT(poolOwner.address, poolAddress, ""))
                 .to.be.revertedWith("Only owner can mint");
         });
     });
@@ -51,7 +60,7 @@ describe("PoolOwnership", function () {
 
         async function mintTokenFixture(): Promise<TestContext> {
             const { poolOwnership, owner, poolOwner, otherAccount, poolAddress } = await deployFixture();
-            await poolOwnership.mintPoolNFT(poolOwner.address, poolAddress);
+            await poolOwnership.mintPoolNFT(poolOwner.address, poolAddress, "");
             const tokenId = BigInt(poolAddress);
 
             return { 
