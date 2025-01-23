@@ -3,7 +3,7 @@ import {
 } from "@nomicfoundation/hardhat-toolbox/network-helpers";
 import { expect } from "chai";
 import hre from "hardhat";
-import {MATToken} from "../typechain-types";
+import {MATToken, StakingPoolFactory} from "../typechain-types";
 
 describe("MATToken", function () {
     // We define a fixture to reuse the same setup in every test.
@@ -17,15 +17,20 @@ describe("MATToken", function () {
         const MATTokenFactory = await hre.ethers.getContractFactory("MATToken");
         const token = (await MATTokenFactory.deploy()) as MATToken;
         await token.waitForDeployment();
+        const StakingPoolFactoryFactory = await hre.ethers.getContractFactory("StakingPoolFactory");
+        const poolFactory = (await StakingPoolFactoryFactory.deploy()) as StakingPoolFactory;
+        await poolFactory.waitForDeployment();
+        await token.initialize("MATToken", "MAT", owner, 40_000_000, poolFactory);
+        await poolFactory.initialize(owner, token.getAddress());
 
-        return { token, owner, otherAccount };
+        return { token, poolFactory, owner, otherAccount };
     }
 
     describe("Deployment", function () {
         it("Should set the right owner", async function () {
             const { token, owner } = await loadFixture(deployFixture);
 
-            //expect(await token.owner()).to.equal(owner.address);
+            expect(await token.owner()).to.equal(owner.address);
         });
 
     });

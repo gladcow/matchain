@@ -3,7 +3,6 @@ pragma solidity ^0.8.10;
 
 import "@openzeppelin/contracts-upgradeable/token/ERC20/ERC20Upgradeable.sol";
 import "./StakingPool.sol";
-import "./PoolOwnership.sol";
 
 uint256 constant MIN_POOL_SELFSTAKE = 1_000_000;
 
@@ -11,18 +10,18 @@ contract MATToken is ERC20Upgradeable {
     uint256 constant public MAX_POOL_NUMBER = 21;
     address[] public _pools;
     uint256 public _lastRewardDistributionBlock;
-    PoolOwnership public ownershipNFT;
     address public owner;
+    address public poolFactory;
 
     // reserve some gap for the future upgrades
     uint256[25] private __reserved;
 
-    function initialize(string memory _name, string memory _symbol, address _owner, uint256 _amount)
+    function initialize(string memory _name, string memory _symbol, address _owner, uint256 _amount, address _poolFactory)
         public initializer {
         __ERC20_init(_name, _symbol);
         _lastRewardDistributionBlock = block.number;
         owner = _owner;
-        ownershipNFT = new PoolOwnership(address(this));
+        poolFactory = _poolFactory;
         _mint(owner, _amount);
     }
 
@@ -61,14 +60,8 @@ contract MATToken is ERC20Upgradeable {
         _lastRewardDistributionBlock = block.number;
     }
 
-    function mintPool(address poolOwner) external returns (address) {
-        require(balanceOf(msg.sender) >= MIN_POOL_SELFSTAKE, "insufficient token balance");
-        StakingPool p = new StakingPool();
-        address poolAddress = address(p);
-        ownershipNFT.mintPoolNFT(poolOwner,  poolAddress);
-        _transfer(msg.sender, poolAddress, MIN_POOL_SELFSTAKE);
-        p.initialize(ownershipNFT, this, MIN_POOL_SELFSTAKE);
-        _pools.push(poolAddress);
-        return poolAddress;
+    function registerNewPool(address pool,  address payer) public {
+        require(msg.sender == poolFactory, "Only pool factory");
+        _transfer(payer, pool, MIN_POOL_SELFSTAKE);
     }
 }
