@@ -17,7 +17,7 @@ contract StakingPoolFactory is Initializable, OwnableUpgradeable {
         token = _token;
     }
 
-    function mintPool(address poolOwner, string memory initialTokenURI) external returns (address) {
+    function mintPool(address poolOwner, string memory initialTokenURI) external onlyOwner returns (address) {
         require(token.balanceOf(msg.sender) >= MIN_POOL_SELFSTAKE, "insufficient token balance");
         StakingPool p = new StakingPool();
         address poolAddress = address(p);

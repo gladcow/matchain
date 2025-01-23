@@ -64,6 +64,8 @@ contract StakingPool is Initializable, OwnableUpgradeable {
      */
     function _transferOwnership(address newOwner) internal virtual override {
         address oldOwner = owner();
+        if (oldOwner == newOwner)
+            return;
         ownershipNFT.transferFrom(oldOwner, newOwner, uint160(address(this)));
         emit OwnershipTransferred(oldOwner, newOwner);
     }
