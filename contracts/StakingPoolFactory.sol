@@ -12,9 +12,9 @@ contract StakingPoolFactory is Initializable {
 
     event PoolMinted(address pool);
 
-    function initialize(MATToken _token) public initializer {
+    function initialize(address tokenAddress) public initializer {
         ownershipNFT = new PoolOwnership(address(this));
-        token = _token;
+        token = MATToken(tokenAddress);
     }
 
     function mintPool(address poolOwner, string memory initialTokenURI) external {
