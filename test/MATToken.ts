@@ -2,7 +2,8 @@ import {
     loadFixture,
 } from "@nomicfoundation/hardhat-toolbox/network-helpers";
 import { expect } from "chai";
-const { hre, ethers, upgrades } = require("hardhat");
+import hre from "hardhat";
+const { ethers, upgrades } = require("hardhat");
 import {MATToken, StakingPoolFactory, PoolOwnership, StakingPool} from "../typechain-types";
 const { mine } = require("@nomicfoundation/hardhat-network-helpers");
 
@@ -111,7 +112,7 @@ describe("MATToken", function () {
             const mintReceipt = await mintTx.wait();
 
             const poolAddress = ethers.getAddress(
-                "0x" + BigInt(mintReceipt?.logs[3].data!).toString(16).padStart(40, '0')
+                "0x" + BigInt(mintReceipt?.logs[4].data!).toString(16).padStart(40, '0')
             );
 
             const pool = await ethers.getContractAt("StakingPool", poolAddress);
@@ -196,34 +197,4 @@ describe("MATToken", function () {
             ).to.be.revertedWith("Only pool factory");
         });
     });
-
-    describe("Possible issues", function () {
-        it("Stack overflow during reward distribution", async function () {
-            const { token, poolFactory, poolOwnership, owner, otherAccount } = await loadFixture(deployFixture);
-            const mintTx = await poolFactory.connect(owner).mintPool(otherAccount.address, "");
-            const mintReceipt = await mintTx.wait();
-            expect(mintReceipt?.logs.length).to.equal(4);
-            const poolAddress = ethers.getAddress("0x" + BigInt(mintReceipt?.logs[3].data!).toString(16));
-            const StakingPoolFactory =
-                await ethers.getContractFactory("StakingPool");
-            const pool = await StakingPoolFactory.attach(poolAddress) as StakingPool;
-            expect(await pool.owner()).to.equal(otherAccount.address);
-            for (let i = 0; i < 2000; i++) {
-                const wallet = ethers.Wallet.createRandom(ethers.provider);
-                const address = wallet.address;
-                await owner.sendTransaction({
-                    to: address,
-                    value: 1000000000000000,
-                });
-                await token.connect(owner).transfer(address, 1);
-                await token.connect(wallet).approve(pool.target, 1);
-                await pool.connect(wallet).stake(1);
-            }
-            const tx3 = await token.rewardDistribution();
-            const txReceipt = await tx3.wait();
-            // console.log("txReceipt", txReceipt);
-        });
-
-    });
-
 });

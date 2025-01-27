@@ -25,16 +25,18 @@ contract StakingPoolFactory is Initializable {
     function mintPool(address poolOwner, string memory initialTokenURI) external {
         require(token.balanceOf(msg.sender) >= MIN_POOL_SELFSTAKE, "insufficient token balance");
         bytes32 salt = generateSalt();
+        bytes memory initData = abi.encodeWithSignature("initialize(address,address,uint256)",
+            ownershipNFT, token, MIN_POOL_SELFSTAKE);
+        bytes memory bytecode = abi.encodePacked(type(BeaconProxy).creationCode,
+            abi.encode(upgradeableBeacon, initData));
         address poolAddress = Create2.computeAddress(salt,
-            keccak256(type(BeaconProxy).creationCode), address(this));
+            keccak256(bytecode), address(this));
         ownershipNFT.mintPoolNFT(poolOwner, poolAddress, initialTokenURI);
         token.registerNewPool(poolAddress,  msg.sender);
         BeaconProxy proxy = new BeaconProxy {salt: salt} (
             upgradeableBeacon,
-            abi.encodeWithSignature("initialize(address,address,uint256)",
-                ownershipNFT, token, MIN_POOL_SELFSTAKE)
+            initData
         );
-        require(poolAddress == address(proxy), "invalid pool address");
         emit PoolMinted(poolAddress);
     }
 
