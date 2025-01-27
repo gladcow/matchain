@@ -1,3 +1,5 @@
+import {MATToken} from "../typechain-types";
+
 const { ethers, upgrades } = require("hardhat");
 const { getContractAddress } = require('@ethersproject/address')
 
