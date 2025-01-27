@@ -92,7 +92,7 @@ contract StakingPool is Initializable, OwnableUpgradeable {
 
     function unstake(uint256 amount) public {
         if (msg.sender == owner()) {
-            require(stakes[msg.sender] >= selfStake, "amount bigger than stake");
+            require(selfStake >= amount, "amount bigger than selfstake");
             require(block.number - poolCreation > SELSTAKE_VESTING_PERIOD, "selfstake is locked");
             selfStake -= amount;
         } else {
