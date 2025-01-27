@@ -208,7 +208,16 @@ describe("StakingPool", function () {
             const initialDelegatorStake = await pool.currentStake(await delegator1.getAddress());
             const initialSelfStake = await pool.selfStake();
 
-            await pool.replenish(1000);
+            await hre.network.provider.request({
+                method: "hardhat_impersonateAccount",
+                params: [token.target],
+            });
+            await hre.network.provider.send("hardhat_setBalance", [
+                token.target,
+                "0x100000000000000000",
+            ]);
+            const tokenSigner = await hre.ethers.getSigner(token.target.toString());
+            await pool.connect(tokenSigner).replenish(1000);
 
             const finalDelegatorStake = await pool.currentStake(await delegator1.getAddress());
             const finalSelfStake = await pool.selfStake();
@@ -235,7 +244,16 @@ describe("StakingPool", function () {
             const initialStake2 = BigInt(await pool.currentStake(await delegator2.getAddress()));
 
             // Distribute 1000 tokens as reward
-            await pool.replenish(1000);
+            await hre.network.provider.request({
+                method: "hardhat_impersonateAccount",
+                params: [token.target],
+            });
+            await hre.network.provider.send("hardhat_setBalance", [
+                token.target,
+                "0x100000000000000000",
+            ]);
+            const tokenSigner = await hre.ethers.getSigner(token.target.toString());
+            await pool.connect(tokenSigner).replenish(1000);
 
             const stake1Increase = BigInt(await pool.currentStake(await delegator1.getAddress())) - initialStake1;
             const stake2Increase = BigInt(await pool.currentStake(await delegator2.getAddress())) - initialStake2;

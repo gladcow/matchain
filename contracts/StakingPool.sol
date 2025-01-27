@@ -140,6 +140,7 @@ contract StakingPool is Initializable, OwnableUpgradeable {
     }
 
     function replenish(uint256 amount) public {
+        require(msg.sender == address(token), "only MATToken");
         require(amount > 0, "no funds");
         uint256 len = stakeholders.length();
         uint256 oldSelfStake = selfStake;
