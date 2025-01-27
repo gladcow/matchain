@@ -1,8 +1,5 @@
-import {
-    loadFixture,
-} from "@nomicfoundation/hardhat-toolbox/network-helpers";
 import { expect } from "chai";
-import hre, {ethers} from "hardhat";
+const { ethers, upgrades } = require("hardhat");
 import {MATToken, StakingPoolFactory, PoolOwnership, StakingPool} from "../typechain-types";
 import {getContractAddress} from "@ethersproject/address";
 
