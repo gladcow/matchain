@@ -14,7 +14,7 @@ async function deployAll() {
     console.log("StakingPoolFactory future address is:", poolFactoryAddress);
     // deploy MATToken contract
     const MATToken = await ethers.getContractFactory("MATToken");
-    const token = await upgrades.deployProxy(MATToken, ["MATToken", "MAT", owner.address, 40_000_000, poolFactoryAddress]);
+    const token = await upgrades.deployProxy(MATToken, ["MATToken", "MAT", owner.address, BigInt(40_000_000) * BigInt(10**18), poolFactoryAddress]);
     await token.waitForDeployment();
     console.log("Token deployed to:", await token.getAddress());
     // Deploy StakingPool Beacon
