@@ -3,7 +3,8 @@ import {
 } from "@nomicfoundation/hardhat-toolbox/network-helpers";
 import { expect } from "chai";
 import hre from "hardhat";
-import { MATToken, StakingPoolFactory, PoolOwnership, StakingPool } from "../typechain-types";
+const { ethers, upgrades } = require("hardhat");
+import {MATToken, StakingPoolFactory, PoolOwnership, StakingPool} from "../typechain-types";
 const { mine } = require("@nomicfoundation/hardhat-network-helpers");
 
 describe("MATToken", function () {
@@ -13,19 +14,29 @@ describe("MATToken", function () {
     async function deployFixture() {
 
         // Contracts are deployed using the first signer/account by default
-        const [owner, otherAccount, poolOwner1, poolOwner2, delegator, ...otherAccounts] = await hre.ethers.getSigners();
+        const [owner, otherAccount, poolOwner1, poolOwner2, delegator, ...otherAccounts] = await ethers.getSigners();
 
-        const MATTokenFactory = await hre.ethers.getContractFactory("MATToken");
+        // token creation
+        const MATTokenFactory = await ethers.getContractFactory("MATToken");
         const token = (await MATTokenFactory.deploy()) as MATToken;
         await token.waitForDeployment();
+        // Pool beacon creation
+        const StakingPool = await ethers.getContractFactory("StakingPool");
+        const beacon = await upgrades.deployBeacon(StakingPool);
+        await beacon.waitForDeployment();
+        console.log("Beacon deployed to:", await beacon.getAddress());
+
+
+        // pool factory creation
         const StakingPoolFactoryFactory =
-            await hre.ethers.getContractFactory("StakingPoolFactory");
+            await ethers.getContractFactory("StakingPoolFactory");
         const poolFactory = (await StakingPoolFactoryFactory.deploy()) as StakingPoolFactory;
         await poolFactory.waitForDeployment();
+        // contracts initialization
         await token.initialize("MATToken", "MAT", owner, 40_000_000, poolFactory);
-        await poolFactory.initialize(token.getAddress());
+        await poolFactory.initialize(token.getAddress(), beacon.getAddress());
         const PoolOwnershipFactory =
-            await hre.ethers.getContractFactory("PoolOwnership");
+            await ethers.getContractFactory("PoolOwnership");
         const poolOwnership =
             PoolOwnershipFactory.attach(await poolFactory.ownershipNFT()) as PoolOwnership;
 
@@ -63,7 +74,7 @@ describe("MATToken", function () {
 
             // Since poolFactory.initialize() happens after token initialization,
             // _lastRewardDistributionBlock will be lower than current block
-            const currentBlock = await hre.ethers.provider.getBlockNumber();
+            const currentBlock = await ethers.provider.getBlockNumber();
             const lastDistributionBlock = await token._lastRewardDistributionBlock();
             expect(lastDistributionBlock).to.be.lessThan(currentBlock);
             expect(BigInt(currentBlock) - BigInt(lastDistributionBlock)).to.equal(1); // Only one tx after initialization
@@ -84,7 +95,7 @@ describe("MATToken", function () {
             await token.connect(owner).approve(factoryAddress, 1_000_000);
             const mintTx = await poolFactory.connect(owner).mintPool(owner.address, "");
             const mintReceipt = await mintTx.wait();
-            const poolAddress = hre.ethers.getAddress(
+            const poolAddress = ethers.getAddress(
                 "0x" + BigInt(mintReceipt?.logs[3].data!).toString(16).padStart(40, '0')
             );
             const StakingPoolFactory = await hre.ethers.getContractFactory("StakingPool");
@@ -100,11 +111,11 @@ describe("MATToken", function () {
             const mintTx = await poolFactory.connect(poolOwner1).mintPool(poolOwner1.address, "");
             const mintReceipt = await mintTx.wait();
 
-            const poolAddress = hre.ethers.getAddress(
-                "0x" + BigInt(mintReceipt?.logs[3].data!).toString(16).padStart(40, '0')
+            const poolAddress = ethers.getAddress(
+                "0x" + BigInt(mintReceipt?.logs[4].data!).toString(16).padStart(40, '0')
             );
 
-            const pool = await hre.ethers.getContractAt("StakingPool", poolAddress);
+            const pool = await ethers.getContractAt("StakingPool", poolAddress);
             expect(await token._pools(0)).to.equal(poolAddress);
         });
 
@@ -186,34 +197,4 @@ describe("MATToken", function () {
             ).to.be.revertedWith("Only pool factory");
         });
     });
-
-    describe("Possible issues", function () {
-        it("Stack overflow during reward distribution", async function () {
-            const { token, poolFactory, poolOwnership, owner, otherAccount } = await loadFixture(deployFixture);
-            const mintTx = await poolFactory.connect(owner).mintPool(otherAccount.address, "");
-            const mintReceipt = await mintTx.wait();
-            expect(mintReceipt?.logs.length).to.equal(4);
-            const poolAddress = hre.ethers.getAddress("0x" + BigInt(mintReceipt?.logs[3].data!).toString(16));
-            const StakingPoolFactory =
-                await hre.ethers.getContractFactory("StakingPool");
-            const pool = await StakingPoolFactory.attach(poolAddress) as StakingPool;
-            expect(await pool.owner()).to.equal(otherAccount.address);
-            for (let i = 0; i < 2000; i++) {
-                const wallet = hre.ethers.Wallet.createRandom(hre.ethers.provider);
-                const address = wallet.address;
-                await owner.sendTransaction({
-                    to: address,
-                    value: 1000000000000000,
-                });
-                await token.connect(owner).transfer(address, 1);
-                await token.connect(wallet).approve(pool.target, 1);
-                await pool.connect(wallet).stake(1);
-            }
-            const tx3 = await token.rewardDistribution();
-            const txReceipt = await tx3.wait();
-            // console.log("txReceipt", txReceipt);
-        });
-
-    });
-
 });

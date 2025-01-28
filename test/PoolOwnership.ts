@@ -1,8 +1,8 @@
 import { loadFixture } from "@nomicfoundation/hardhat-toolbox/network-helpers";
 import { expect } from "chai";
 import hre from "hardhat";
-import type { PoolOwnership } from "../typechain-types/contracts/PoolOwnership";
-import type { PoolOwnership__factory } from "../typechain-types/factories/contracts/PoolOwnership__factory";
+import type { PoolOwnership } from "../typechain-types";
+import type { PoolOwnership__factory } from "../typechain-types";
 import { HardhatEthersSigner } from "@nomicfoundation/hardhat-ethers/signers";
 
 describe("PoolOwnership", function () {

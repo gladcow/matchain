@@ -3,6 +3,7 @@ import {
 } from "@nomicfoundation/hardhat-toolbox/network-helpers";
 import { expect } from "chai";
 import hre from "hardhat";
+const {ethers, upgrades} = require("hardhat");
 import { StakingPool, MATToken, PoolOwnership, StakingPoolFactory } from "../typechain-types";
 const { mine } = require("@nomicfoundation/hardhat-network-helpers");
 
@@ -14,12 +15,17 @@ describe("StakingPool", function () {
         const token = (await MATTokenFactory.deploy()) as MATToken;
         await token.waitForDeployment();
 
+        // Pool beacon creation
+        const StakingPool = await ethers.getContractFactory("StakingPool");
+        const beacon = await upgrades.deployBeacon(StakingPool);
+        await beacon.waitForDeployment();
+
         const StakingPoolFactoryFactory = await hre.ethers.getContractFactory("StakingPoolFactory");
         const factory = (await StakingPoolFactoryFactory.deploy()) as StakingPoolFactory;
         await factory.waitForDeployment();
 
         await token.initialize("MATToken", "MAT", owner, 40_000_000, factory);
-        await factory.initialize(token.getAddress());
+        await factory.initialize(token.getAddress(), beacon.getAddress());
 
         const PoolOwnershipFactory = await hre.ethers.getContractFactory("PoolOwnership");
         const ownershipNFT = PoolOwnershipFactory.attach(await factory.ownershipNFT()) as PoolOwnership;
@@ -30,7 +36,7 @@ describe("StakingPool", function () {
         const mintTx = await factory.connect(poolOwner).mintPool(poolOwner, "");
         const mintReceipt = await mintTx.wait();
         const poolAddress = hre.ethers.getAddress(
-            "0x" + BigInt(mintReceipt?.logs[3].data!).toString(16).padStart(40, '0')
+            "0x" + BigInt(mintReceipt?.logs[4].data!).toString(16).padStart(40, '0')
         );
 
         const StakingPoolFactory = await hre.ethers.getContractFactory("StakingPool");
@@ -202,7 +208,16 @@ describe("StakingPool", function () {
             const initialDelegatorStake = await pool.currentStake(await delegator1.getAddress());
             const initialSelfStake = await pool.selfStake();
 
-            await pool.replenish(1000);
+            await hre.network.provider.request({
+                method: "hardhat_impersonateAccount",
+                params: [token.target],
+            });
+            await hre.network.provider.send("hardhat_setBalance", [
+                token.target,
+                "0x100000000000000000",
+            ]);
+            const tokenSigner = await hre.ethers.getSigner(token.target.toString());
+            await pool.connect(tokenSigner).replenish(1000);
 
             const finalDelegatorStake = await pool.currentStake(await delegator1.getAddress());
             const finalSelfStake = await pool.selfStake();
@@ -229,7 +244,16 @@ describe("StakingPool", function () {
             const initialStake2 = BigInt(await pool.currentStake(await delegator2.getAddress()));
 
             // Distribute 1000 tokens as reward
-            await pool.replenish(1000);
+            await hre.network.provider.request({
+                method: "hardhat_impersonateAccount",
+                params: [token.target],
+            });
+            await hre.network.provider.send("hardhat_setBalance", [
+                token.target,
+                "0x100000000000000000",
+            ]);
+            const tokenSigner = await hre.ethers.getSigner(token.target.toString());
+            await pool.connect(tokenSigner).replenish(1000);
 
             const stake1Increase = BigInt(await pool.currentStake(await delegator1.getAddress())) - initialStake1;
             const stake2Increase = BigInt(await pool.currentStake(await delegator2.getAddress())) - initialStake2;
