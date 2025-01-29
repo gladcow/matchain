@@ -6,7 +6,7 @@ import { getContractAddress } from "@ethersproject/address";
 
 describe("Upgradeability", function () {
     const lockPeriodDays = 730; // 2 years
-    const vestingPeriodDays = 365; // 1 year
+    const vestingPeriodDays = 1095; // 3 years
 
     async function deployFixture() {
         const [owner, otherAccount] = await ethers.getSigners();

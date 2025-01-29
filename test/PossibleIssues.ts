@@ -7,7 +7,7 @@ import {MATToken, StakingPoolFactory, PoolOwnership, StakingPool} from "../typec
 
 describe("MATToken", function () {
     const lockPeriodDays = 730; // 2 years
-    const vestingPeriodDays = 365; // 1 year
+    const vestingPeriodDays = 1095; // 3 years
 
     // We define a fixture to reuse the same setup in every test.
     // We use loadFixture to run this setup once, snapshot that state,
