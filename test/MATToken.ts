@@ -100,7 +100,7 @@ describe("MATToken", function () {
             const mintTx = await poolFactory.connect(owner).mintPool(owner.address, "", lockPeriodDays, vestingPeriodDays);
             const mintReceipt = await mintTx.wait();
             const poolAddress = ethers.getAddress(
-                "0x" + BigInt(mintReceipt?.logs[3].data!).toString(16).padStart(40, '0')
+                "0x" + BigInt(mintReceipt?.logs[4].data!).toString(16).padStart(40, '0')
             );
             const StakingPoolFactory = await hre.ethers.getContractFactory("StakingPool");
             return StakingPoolFactory.attach(poolAddress) as StakingPool;

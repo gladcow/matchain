@@ -10,13 +10,18 @@ async function mintPool() {
     const MATTokenFactory = await ethers.getContractFactory("MATToken");
     const token = await MATTokenFactory.attach(MATTOKEN_ADDRESS) as MATToken;
     const PoolFactory = await ethers.getContractFactory("StakingPoolFactory");
+    const factoryAddress = await token.poolFactory();
+    console.log("FactoryAddress:", factoryAddress);
     const factory = await PoolFactory.attach(await token.poolFactory()) as StakingPoolFactory;
     console.log("Ownership NFT contract:", await factory.ownershipNFT());
     const txApprove = await token.approve(factory.target, BigInt(1_000_000) * BigInt(10**18));
     await txApprove.wait();
     const tx = await factory.mintPool(POOLOWNER_ADDRESS,"");
     const txReceipt = await tx.wait();
-    console.log(txReceipt?.logs);
+    const poolAddress = ethers.getAddress(
+        "0x" + BigInt(txReceipt?.logs[4].data!).toString(16).padStart(40, '0')
+    );
+    console.log("PoolAddress:", poolAddress);
 }
 
 mintPool()
