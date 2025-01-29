@@ -22,11 +22,15 @@ contract StakingPoolFactory is Initializable {
         upgradeableBeacon = beaconAddress;
     }
 
-    function mintPool(address poolOwner, string memory initialTokenURI) external {
+    function mintPool(address poolOwner, string memory initialTokenURI,  uint256 lockPeriodInDays, uint256 vestingDurationInDays) external {
         require(token.balanceOf(msg.sender) >= MIN_POOL_SELFSTAKE, "insufficient token balance");
+        require(lockPeriodInDays > 0, "Lock period must be greater than 0");
+        require(vestingDurationInDays > 0, "Vesting duration must be greater than 0");
         bytes32 salt = generateSalt();
-        bytes memory initData = abi.encodeWithSignature("initialize(address,address,uint256)",
-            ownershipNFT, token, MIN_POOL_SELFSTAKE);
+        bytes memory initData = abi.encodeWithSignature(
+                "initialize(address,address,uint256,uint256,uint256)",
+                ownershipNFT, token, MIN_POOL_SELFSTAKE, lockPeriodInDays, vestingDurationInDays
+            );
         bytes memory bytecode = abi.encodePacked(type(BeaconProxy).creationCode,
             abi.encode(upgradeableBeacon, initData));
         address poolAddress = Create2.computeAddress(salt,

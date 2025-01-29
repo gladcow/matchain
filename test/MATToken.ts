@@ -5,9 +5,13 @@ import { expect } from "chai";
 import hre from "hardhat";
 const { ethers, upgrades } = require("hardhat");
 import {MATToken, StakingPoolFactory, PoolOwnership, StakingPool} from "../typechain-types";
+import { lock } from "ethers";
 const { mine } = require("@nomicfoundation/hardhat-network-helpers");
 
 describe("MATToken", function () {
+    const lockPeriodDays = 730; // 2 years
+    const vestingPeriodDays = 365; // 1 year
+
     // We define a fixture to reuse the same setup in every test.
     // We use loadFixture to run this setup once, snapshot that state,
     // and reset Hardhat Network to that snapshot in every test.
@@ -93,7 +97,7 @@ describe("MATToken", function () {
             const factoryAddress = await poolFactory.getAddress();
             await token.transfer(owner.address, 1_100_000);
             await token.connect(owner).approve(factoryAddress, 1_000_000);
-            const mintTx = await poolFactory.connect(owner).mintPool(owner.address, "");
+            const mintTx = await poolFactory.connect(owner).mintPool(owner.address, "", lockPeriodDays, vestingPeriodDays);
             const mintReceipt = await mintTx.wait();
             const poolAddress = ethers.getAddress(
                 "0x" + BigInt(mintReceipt?.logs[3].data!).toString(16).padStart(40, '0')
@@ -108,7 +112,7 @@ describe("MATToken", function () {
             await token.transfer(poolOwner1.address, 1_100_000);
             await token.connect(poolOwner1).approve(await poolFactory.getAddress(), 1_000_000);
 
-            const mintTx = await poolFactory.connect(poolOwner1).mintPool(poolOwner1.address, "");
+            const mintTx = await poolFactory.connect(poolOwner1).mintPool(poolOwner1.address, "", lockPeriodDays, vestingPeriodDays);
             const mintReceipt = await mintTx.wait();
 
             const poolAddress = ethers.getAddress(
@@ -140,7 +144,7 @@ describe("MATToken", function () {
                 await token.connect(extraSigner).approve(await poolFactory.getAddress(), 1_000_000);
 
                 // This should still work but pool won't be active in reward distribution
-                await poolFactory.connect(extraSigner).mintPool(extraSigner.address, "");
+                await poolFactory.connect(extraSigner).mintPool(extraSigner.address, "", lockPeriodDays, vestingPeriodDays);
             }
         });
         it("Should only allow pool registration from factory", async function () {

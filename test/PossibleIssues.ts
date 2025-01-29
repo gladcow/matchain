@@ -6,6 +6,9 @@ const { ethers, upgrades } = require("hardhat");
 import {MATToken, StakingPoolFactory, PoolOwnership, StakingPool} from "../typechain-types";
 
 describe("MATToken", function () {
+    const lockPeriodDays = 730; // 2 years
+    const vestingPeriodDays = 365; // 1 year
+
     // We define a fixture to reuse the same setup in every test.
     // We use loadFixture to run this setup once, snapshot that state,
     // and reset Hardhat Network to that snapshot in every test.
@@ -53,7 +56,7 @@ describe("MATToken", function () {
     describe("Possible issues", function () {
         it("Stack overflow during reward distribution", async function () {
             const {token, poolFactory, poolOwnership, owner, otherAccount} = await loadFixture(deployFixture);
-            const mintTx = await poolFactory.connect(owner).mintPool(otherAccount.address, "");
+            const mintTx = await poolFactory.connect(owner).mintPool(otherAccount.address, "", lockPeriodDays, vestingPeriodDays);
             const mintReceipt = await mintTx.wait();
             expect(mintReceipt?.logs.length).to.equal(5);
             const poolAddress = ethers.getAddress("0x" + BigInt(mintReceipt?.logs[4].data!).toString(16));

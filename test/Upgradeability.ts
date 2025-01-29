@@ -5,6 +5,9 @@ import { MATToken, StakingPoolFactory, PoolOwnership, StakingPool } from "../typ
 import { getContractAddress } from "@ethersproject/address";
 
 describe("Upgradeability", function () {
+    const lockPeriodDays = 730; // 2 years
+    const vestingPeriodDays = 365; // 1 year
+
     async function deployFixture() {
         const [owner, otherAccount] = await ethers.getSigners();
 
@@ -96,7 +99,7 @@ describe("Upgradeability", function () {
             const mintAmount = ethers.parseUnits("1000000", 18); // MIN_POOL_SELFSTAKE
             await token.connect(owner).transfer(await poolFactory.getAddress(), mintAmount);
 
-            await poolFactory.connect(owner).mintPool(otherAccount.address, "");
+            await poolFactory.connect(owner).mintPool(otherAccount.address, "", lockPeriodDays, vestingPeriodDays);
             const initialPoolsCount = await token.getPoolsCount();
 
             const TokenV2 = await ethers.getContractFactory("MATToken");
@@ -138,7 +141,7 @@ describe("Upgradeability", function () {
             const mintAmount = ethers.parseUnits("1000000", 18); // MIN_POOL_SELFSTAKE
             await token.connect(owner).transfer(await poolFactory.getAddress(), mintAmount);
 
-            await poolFactory.connect(owner).mintPool(otherAccount.address, "");
+            await poolFactory.connect(owner).mintPool(otherAccount.address, "", lockPeriodDays, vestingPeriodDays);
 
             const TokenV2 = await ethers.getContractFactory("MATToken");
             const upgraded = await upgrades.upgradeProxy(await token.getAddress(), TokenV2) as MATToken;
@@ -160,7 +163,7 @@ describe("Upgradeability", function () {
             await upgraded.connect(owner).transfer(await poolFactory.getAddress(), mintAmount);
 
             await expect(
-                poolFactory.connect(owner).mintPool(owner.address, "")
+                poolFactory.connect(owner).mintPool(owner.address, "", lockPeriodDays, vestingPeriodDays)
             ).to.not.be.reverted;
 
             expect(await upgraded.getPoolsCount()).to.equal(BigInt(initialPoolsCount) + BigInt(1));
