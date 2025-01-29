@@ -16,7 +16,7 @@ async function mintPool() {
     console.log("Ownership NFT contract:", await factory.ownershipNFT());
     const txApprove = await token.approve(factory.target, BigInt(1_000_000) * BigInt(10**18));
     await txApprove.wait();
-    const tx = await factory.mintPool(POOLOWNER_ADDRESS,"");
+    const tx = await factory.mintPool(POOLOWNER_ADDRESS,"", 365 * 3, 365 * 3);
     const txReceipt = await tx.wait();
     const poolAddress = ethers.getAddress(
         "0x" + BigInt(txReceipt?.logs[4].data!).toString(16).padStart(40, '0')
