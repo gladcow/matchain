@@ -4,7 +4,7 @@ pragma solidity ^0.8.10;
 import "@openzeppelin/contracts-upgradeable/token/ERC20/ERC20Upgradeable.sol";
 import "./StakingPool.sol";
 
-uint256 constant MIN_POOL_SELFSTAKE = 1_000_000;
+uint256 constant MIN_POOL_SELFSTAKE = 1_000_000 * 1e18;
 
 contract MATToken is ERC20Upgradeable {
     uint256 public constant MAX_POOL_NUMBER = 21;
