@@ -14,6 +14,9 @@ contract StakingPoolFactory is Initializable {
     address private upgradeableBeacon;
     uint256 private saltNonce;
 
+    uint256 public constant MIN_LOCK_PERIOD_DAYS = 730;  // 2 years
+    uint256 public constant MIN_VESTING_PERIOD_DAYS = 1095;  // 3 years
+
     event PoolMinted(address pool);
 
     function initialize(address tokenAddress, address beaconAddress) public initializer {
@@ -22,11 +25,15 @@ contract StakingPoolFactory is Initializable {
         upgradeableBeacon = beaconAddress;
     }
 
-    function mintPool(address poolOwner, string memory initialTokenURI) external {
+    function mintPool(address poolOwner, string memory initialTokenURI,  uint256 lockPeriodInDays, uint256 vestingDurationInDays) external {
         require(token.balanceOf(msg.sender) >= MIN_POOL_SELFSTAKE, "insufficient token balance");
+        require(lockPeriodInDays >= MIN_LOCK_PERIOD_DAYS, "Lock period must be at least 2 years");
+        require(vestingDurationInDays >= MIN_VESTING_PERIOD_DAYS, "Vesting period must be at least 3 years");
         bytes32 salt = generateSalt();
-        bytes memory initData = abi.encodeWithSignature("initialize(address,address,uint256)",
-            ownershipNFT, token, MIN_POOL_SELFSTAKE);
+        bytes memory initData = abi.encodeWithSignature(
+                "initialize(address,address,uint256,uint256,uint256)",
+                ownershipNFT, token, MIN_POOL_SELFSTAKE, lockPeriodInDays, vestingDurationInDays
+            );
         bytes memory bytecode = abi.encodePacked(type(BeaconProxy).creationCode,
             abi.encode(upgradeableBeacon, initData));
         address poolAddress = Create2.computeAddress(salt,

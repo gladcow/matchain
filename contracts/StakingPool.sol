@@ -10,19 +10,20 @@ import {MATToken, MIN_POOL_SELFSTAKE} from "./MATToken.sol";
 contract StakingPool is Initializable, OwnableUpgradeable {
     using EnumerableSet for EnumerableSet.AddressSet;
 
-    uint256 constant public UNBONDING_PERIOD = 1000;
-    uint256 constant public SELSTAKE_VESTING_PERIOD = 1_000_000;
-    uint256 constant public DEFAULT_POOL_FEE = 1000; // 10%
-    uint256 constant public MAX_POOL_FEE = 2000; //20%
+    uint256 public constant UNBONDING_PERIOD = 1000;
+    uint256 public constant DEFAULT_POOL_FEE = 1000; // 10%
+    uint256 public constant MAX_POOL_FEE = 2000; //20%
 
+    uint256 public constant BLOCK_TIME = 3; // 3 seconds per block for BNB Chain
+    uint256 public constant BLOCKS_PER_DAY = 86400 / BLOCK_TIME;
+  
     PoolOwnership public ownershipNFT;
     MATToken public token;
 
     mapping(address => uint256) private stakes;
     EnumerableSet.AddressSet private stakeholders;
     uint256 private totalStakedAmount;
-    struct Unstake
-    {
+    struct Unstake {
         uint256 amount;
         uint256 block;
     }
@@ -32,16 +33,29 @@ contract StakingPool is Initializable, OwnableUpgradeable {
     uint256 public poolCreation;
     uint256 public fee;
 
+    // vesting tracking
+    uint256 public initialLockPeriod;    // initial period where tokens are fully locked
+    uint256 public vestingDuration;      // duration over which tokens become available
+    uint256 public totalWithdrawnSelfStake;
+
     // reserve some gap for the future upgrades
     uint256[25] private __reserved;
 
-    event Staked(address staker,  uint256 amount);
-    event Unstaked(address staker,  uint256 amount);
-    event Claimed(address staker,  uint256 amount);
+    event Staked(address staker, uint256 amount);
+    event Unstaked(address staker, uint256 amount);
+    event Claimed(address staker, uint256 amount);
     event Reward(uint256 amount);
-    event FeeChanged(uint256 oldFee,  uint256 newFee);
+    event FeeChanged(uint256 oldFee, uint256 newFee);
 
-    function initialize(PoolOwnership _ownershipNFT, MATToken _token, uint256 _selfStake) public initializer {
+    function initialize(
+        PoolOwnership _ownershipNFT,
+        MATToken _token,
+        uint256 _selfStake,
+         uint256 _lockPeriodInDays,      // Initial lock period in days
+        uint256 _vestingDurationInDays  // Vesting duration in days
+    ) public initializer {
+        require(_lockPeriodInDays > 0, "Lock period must be greater than 0");
+        require(_vestingDurationInDays > 0, "Vesting duration must be greater than 0");
         ownershipNFT = _ownershipNFT;
         token = _token;
         __Ownable_init(ownershipNFT.ownerOf(uint160(address(this))));
@@ -49,6 +63,10 @@ contract StakingPool is Initializable, OwnableUpgradeable {
         poolCreation = block.number;
         totalStakedAmount = _selfStake;
         fee = DEFAULT_POOL_FEE;
+        totalWithdrawnSelfStake = 0;
+
+        initialLockPeriod = _lockPeriodInDays * BLOCKS_PER_DAY;
+        vestingDuration = _vestingDurationInDays * BLOCKS_PER_DAY;
     }
 
     /**
@@ -64,15 +82,16 @@ contract StakingPool is Initializable, OwnableUpgradeable {
      */
     function _transferOwnership(address newOwner) internal virtual override {
         address oldOwner = owner();
-        if (oldOwner == newOwner)
-            return;
+        if (oldOwner == newOwner) return;
         ownershipNFT.transferFrom(oldOwner, newOwner, uint160(address(this)));
         emit OwnershipTransferred(oldOwner, newOwner);
     }
 
     function stake(uint256 amount) public {
-        require(token.transferFrom(msg.sender, address(this),  amount),
-            "failed to transfer tokens");
+        require(
+            token.transferFrom(msg.sender, address(this), amount),
+            "failed to transfer tokens"
+        );
         if (msg.sender == owner()) {
             selfStake += amount;
         } else {
@@ -83,7 +102,7 @@ contract StakingPool is Initializable, OwnableUpgradeable {
         emit Staked(msg.sender, amount);
     }
 
-    function currentStake(address staker) public view returns(uint256) {
+    function currentStake(address staker) public view returns (uint256) {
         if (msg.sender == owner()) {
             return selfStake;
         }
@@ -92,9 +111,11 @@ contract StakingPool is Initializable, OwnableUpgradeable {
 
     function unstake(uint256 amount) public {
         if (msg.sender == owner()) {
+            uint256 availableAmount = getAvailableSelfStake();
+            require(availableAmount >= amount, "amount exceeds available vested amount");
             require(selfStake >= amount, "amount bigger than selfstake");
-            require(block.number - poolCreation > SELSTAKE_VESTING_PERIOD, "selfstake is locked");
             selfStake -= amount;
+            totalWithdrawnSelfStake += amount;
         } else {
             require(stakes[msg.sender] >= amount, "amount bigger than stake");
             stakes[msg.sender] -= amount;
@@ -107,15 +128,19 @@ contract StakingPool is Initializable, OwnableUpgradeable {
         emit Unstaked(msg.sender, amount);
     }
 
-    function pendingUnstakes(address staker) public view returns(Unstake[] memory) {
+    function pendingUnstakes(
+        address staker
+    ) public view returns (Unstake[] memory) {
         return unstakes[staker];
     }
 
     function claimUnstakes() public {
         uint256 claimableAmount;
         uint newLength;
-        for(uint i = 0; i < unstakes[msg.sender].length; i++) {
-            if(block.number - unstakes[msg.sender][i].block > UNBONDING_PERIOD) {
+        for (uint i = 0; i < unstakes[msg.sender].length; i++) {
+            if (
+                block.number - unstakes[msg.sender][i].block > UNBONDING_PERIOD
+            ) {
                 claimableAmount += unstakes[msg.sender][i].amount;
             } else {
                 unstakes[msg.sender][newLength] = unstakes[msg.sender][i];
@@ -125,10 +150,38 @@ contract StakingPool is Initializable, OwnableUpgradeable {
         while (unstakes[msg.sender].length > newLength) {
             unstakes[msg.sender].pop();
         }
-        if(claimableAmount > 0) {
+        if (claimableAmount > 0) {
             token.transfer(msg.sender, claimableAmount);
             emit Claimed(msg.sender, claimableAmount);
         }
+    }
+
+    function getAvailableSelfStake() public view returns (uint256) {
+        uint256 blocksSinceCreation = block.number - poolCreation;
+        if (blocksSinceCreation < initialLockPeriod) {
+            return 0;
+        }
+        uint256 vestedBlocks = blocksSinceCreation - initialLockPeriod;
+        if (vestedBlocks > vestingDuration) {
+            vestedBlocks = vestingDuration;
+        }
+        uint256 totalVestedAmount = (selfStake * vestedBlocks) / vestingDuration;
+        if (totalVestedAmount <= totalWithdrawnSelfStake) {
+            return 0;
+        }
+        return totalVestedAmount - totalWithdrawnSelfStake;
+    }
+
+    function getVestingSchedule() public view returns (uint256 lockPeriodDays, uint256 vestingDurationDays) {
+        lockPeriodDays = initialLockPeriod / BLOCKS_PER_DAY;
+        vestingDurationDays = vestingDuration / BLOCKS_PER_DAY;
+    }
+
+    function getDailyVestingRate() public view returns (uint256) {
+        if (block.number <= poolCreation + initialLockPeriod) {
+            return 0;
+        }
+        return selfStake / (vestingDuration / BLOCKS_PER_DAY); // Daily rate during vesting period
     }
 
     function totalStake() public view returns (uint256) {
@@ -144,13 +197,13 @@ contract StakingPool is Initializable, OwnableUpgradeable {
         require(amount > 0, "no funds");
         uint256 len = stakeholders.length();
         uint256 oldSelfStake = selfStake;
-        for(uint256 i = 0; i < len; i++) {
+        for (uint256 i = 0; i < len; i++) {
             address staker = stakeholders.at(i);
-            uint256 reward = amount * stakes[staker] / totalStakedAmount;
-            stakes[staker] += reward * (10000 - fee) / 10000;
-            selfStake += reward * fee / 10000;
+            uint256 reward = (amount * stakes[staker]) / totalStakedAmount;
+            stakes[staker] += (reward * (10000 - fee)) / 10000;
+            selfStake += (reward * fee) / 10000;
         }
-        uint256 ownerReward = amount * oldSelfStake / totalStakedAmount;
+        uint256 ownerReward = (amount * oldSelfStake) / totalStakedAmount;
         selfStake += ownerReward;
         emit Reward(amount);
     }
@@ -159,6 +212,6 @@ contract StakingPool is Initializable, OwnableUpgradeable {
         require(newFee < MAX_POOL_FEE, "fee is too big");
         uint256 oldFee = fee;
         fee = newFee;
-        emit FeeChanged(oldFee,  fee);
+        emit FeeChanged(oldFee, fee);
     }
 }
