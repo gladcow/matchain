@@ -3,7 +3,7 @@ import {
 } from "@nomicfoundation/hardhat-toolbox/network-helpers";
 import { expect } from "chai";
 const { ethers, upgrades } = require("hardhat");
-import {MATToken, StakingPoolFactory, PoolOwnership, StakingPool} from "../typechain-types";
+import { MATToken, StakingPoolFactory, PoolOwnership, StakingPool } from "../typechain-types";
 
 describe("MATToken", function () {
     const lockPeriodDays = 730; // 2 years
@@ -33,7 +33,7 @@ describe("MATToken", function () {
         const poolFactory = (await StakingPoolFactoryFactory.deploy()) as StakingPoolFactory;
         await poolFactory.waitForDeployment();
         // contracts initialization
-        await token.initialize("MATToken", "MAT", owner, BigInt(40_000_000) * BigInt(10**18), poolFactory);
+        await token.initialize("MATToken", "MAT", owner, BigInt(40_000_000) * BigInt(10 ** 18), poolFactory);
         await poolFactory.initialize(token.getAddress(), beacon.getAddress());
         const PoolOwnershipFactory =
             await ethers.getContractFactory("PoolOwnership");
@@ -55,11 +55,12 @@ describe("MATToken", function () {
 
     describe("Possible issues", function () {
         it("Stack overflow during reward distribution", async function () {
-            const {token, poolFactory, poolOwnership, owner, otherAccount} = await loadFixture(deployFixture);
+            const { token, poolFactory, poolOwnership, owner, otherAccount } = await loadFixture(deployFixture);
             const mintTx = await poolFactory.connect(owner).mintPool(otherAccount.address, "", lockPeriodDays, vestingPeriodDays);
             const mintReceipt = await mintTx.wait();
             expect(mintReceipt?.logs.length).to.equal(5);
-            const poolAddress = ethers.getAddress("0x" + BigInt(mintReceipt?.logs[4].data!).toString(16));
+            const poolAddressRaw = mintReceipt?.logs[4].data;
+            const poolAddress = ethers.getAddress(`0x${poolAddressRaw!.slice(-40)}`);
             const StakingPoolFactory =
                 await ethers.getContractFactory("StakingPool");
             const pool = await StakingPoolFactory.attach(poolAddress) as StakingPool;
