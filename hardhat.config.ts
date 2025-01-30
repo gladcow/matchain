@@ -13,7 +13,9 @@ const deployerPrivateKey =
 
 const config: HardhatUserConfig = {
   solidity: "0.8.28",
-  defaultNetwork: "localhost",
+  // defaultNetwork: "localhost",
+  defaultNetwork: "hardhat",
+
   networks: {
     // View the networks that are pre-configured.
     // If the network you are looking for is not here you can add new network settings
