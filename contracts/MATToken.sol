@@ -29,16 +29,14 @@ contract MATToken is ERC20Upgradeable {
         string memory _name,
         string memory _symbol,
         address _owner,
-        uint256 _amount,
         address _poolFactory
     ) public initializer {
-        require(_amount == INITIAL_SUPPLY, "Invalid initial supply");
         __ERC20_init(_name, _symbol);
         _lastRewardDistributionBlock = block.number;
         owner = _owner;
         poolFactory = _poolFactory;
-        _mint(owner, _amount);
-        totalEmitted = _amount;
+        _mint(owner, INITIAL_SUPPLY);
+        totalEmitted = INITIAL_SUPPLY;
         currentHalvingPeriod = 0;
     }
 

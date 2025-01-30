@@ -17,7 +17,7 @@ describe("Deployment", function () {
         console.log("StakingPoolFactory future address is:", poolFactoryAddress);
 
         const instance = await upgrades.deployProxy(Token,
-            ["MATToken", "MAT", owner.address, ethers.parseEther("40000000"), poolFactoryAddress]) as MATToken;
+            ["MATToken", "MAT", owner.address, poolFactoryAddress]) as MATToken;
         console.log("Token deployed to:", instance.target);
         const upgraded = await upgrades.upgradeProxy(await instance.getAddress(), TokenV2) as MATToken;
 

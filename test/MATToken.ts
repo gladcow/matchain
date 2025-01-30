@@ -37,7 +37,7 @@ describe("MATToken", function () {
         const poolFactory = (await StakingPoolFactoryFactory.deploy()) as StakingPoolFactory;
         await poolFactory.waitForDeployment();
         // contracts initialization
-        await token.initialize("MATToken", "MAT", owner, BigInt(40_000_000) * BigInt(10 ** 18), poolFactory);
+        await token.initialize("MATToken", "MAT", owner, poolFactory);
         await poolFactory.initialize(token.getAddress(), beacon.getAddress());
         const PoolOwnershipFactory =
             await ethers.getContractFactory("PoolOwnership");
@@ -87,7 +87,7 @@ describe("MATToken", function () {
         it("Should not allow reinitialization", async function () {
             const { token, owner, poolFactory } = await loadFixture(deployFixture);
 
-            await expect(token.initialize("NewToken", "NEW", owner, 1000, poolFactory))
+            await expect(token.initialize("NewToken", "NEW", owner, poolFactory))
                 .to.be.reverted;
         });
     });

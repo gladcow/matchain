@@ -25,7 +25,7 @@ async function deployAll() {
     const MATToken = await ethers.getContractFactory("MATToken");
     const token = await upgrades.deployProxy(
         MATToken,
-        ["MATToken", "MAT", initialOwner, BigInt(40_000_000) * BigInt(10**18), poolFactoryAddress],
+        ["MATToken", "MAT", initialOwner, poolFactoryAddress],
         {initialOwner: initialOwner}
     );
     await token.waitForDeployment();

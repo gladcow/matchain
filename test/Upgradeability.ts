@@ -23,7 +23,7 @@ describe("Upgradeability", function () {
 
         const Token = await ethers.getContractFactory("MATToken");
         const instance = await upgrades.deployProxy(Token,
-            ["MATToken", "MAT", owner.address, ethers.parseUnits("40000000", 18), futureAddress]
+            ["MATToken", "MAT", owner.address, futureAddress]
         ) as MATToken;
 
         const StakingPoolFactoryFactory = await ethers.getContractFactory("StakingPoolFactory");
