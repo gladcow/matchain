@@ -192,7 +192,7 @@ contract StakingPool is Initializable, OwnableUpgradeable {
     }
 
     function active() public view returns (bool) {
-        return selfStake > MIN_POOL_SELFSTAKE;
+        return selfStake >= MIN_POOL_SELFSTAKE;
     }
 
     function replenish(uint256 amount) public {
