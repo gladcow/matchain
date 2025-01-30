@@ -29,14 +29,14 @@ describe("StakingPool", function () {
         const factory = (await StakingPoolFactoryFactory.deploy()) as StakingPoolFactory;
         await factory.waitForDeployment();
 
-        await token.initialize("MATToken", "MAT", owner, 40_000_000, factory);
+        await token.initialize("MATToken", "MAT", owner, BigInt(40_000_000) * BigInt(10**18), factory);
         await factory.initialize(token.getAddress(), beacon.getAddress());
 
         const PoolOwnershipFactory = await hre.ethers.getContractFactory("PoolOwnership");
         const ownershipNFT = PoolOwnershipFactory.attach(await factory.ownershipNFT()) as PoolOwnership;
 
-        await token.transfer(poolOwner, 2_100_000);
-        await token.connect(poolOwner).approve(factory, 1_100_000);
+        await token.transfer(poolOwner, BigInt(2_100_000) * BigInt(10**18));
+        await token.connect(poolOwner).approve(factory, BigInt(1_100_000) * BigInt(10**18));
 
         const mintTx = await factory.connect(poolOwner).mintPool(
             poolOwner,
@@ -73,15 +73,15 @@ describe("StakingPool", function () {
 
             expect(await pool.owner()).to.equal(await poolOwner.getAddress());
             expect(await pool.token()).to.equal(await token.getAddress());
-            expect(await pool.selfStake()).to.equal(1_000_000);
+            expect(await pool.selfStake()).to.equal(BigInt(1_000_000) * BigInt(10**18));
             expect(await pool.fee()).to.equal(1000); // 10% default fee
         });
 
         it("Should set correct initial state variables", async function () {
             const { pool } = await loadFixture(deployFixture);
 
-            expect(await pool.totalStake()).to.equal(1_000_000); // MIN_POOL_SELFSTAKE
-            expect(await pool.selfStake()).to.equal(1_000_000);  // MIN_POOL_SELFSTAKE
+            expect(await pool.totalStake()).to.equal(BigInt(1_000_000) * BigInt(10**18)); // MIN_POOL_SELFSTAKE
+            expect(await pool.selfStake()).to.equal(BigInt(1_000_000) * BigInt(10**18));  // MIN_POOL_SELFSTAKE
         });
     });
 
@@ -91,8 +91,8 @@ describe("StakingPool", function () {
     
         it("Should reject pool creation with lock period less than 2 years", async function () {
             const { token, factory, poolOwner } = await loadFixture(deployFixture);
-            await token.transfer(poolOwner, 2_100_000);
-            await token.connect(poolOwner).approve(factory, 1_100_000);
+            await token.transfer(poolOwner, BigInt(2_100_000) * BigInt(10**18));
+            await token.connect(poolOwner).approve(factory, BigInt(1_100_000) * BigInt(10**18));
             await expect(
                 factory.connect(poolOwner).mintPool(
                     poolOwner,
@@ -105,8 +105,8 @@ describe("StakingPool", function () {
     
         it("Should reject pool creation with vesting period less than 3 years", async function () {
             const { token, factory, poolOwner } = await loadFixture(deployFixture);
-            await token.transfer(poolOwner, 2_100_000);
-            await token.connect(poolOwner).approve(factory, 1_100_000);
+            await token.transfer(poolOwner, BigInt(2_100_000) * BigInt(10**18));
+            await token.connect(poolOwner).approve(factory, BigInt(1_100_000) * BigInt(10**18));
             await expect(
                 factory.connect(poolOwner).mintPool(
                     poolOwner,
@@ -119,8 +119,8 @@ describe("StakingPool", function () {
     
         it("Should accept pool creation with minimum required periods", async function () {
             const { token, factory, poolOwner } = await loadFixture(deployFixture);
-            await token.transfer(poolOwner, 2_100_000);
-            await token.connect(poolOwner).approve(factory, 1_100_000);
+            await token.transfer(poolOwner, BigInt(2_100_000) * BigInt(10**18));
+            await token.connect(poolOwner).approve(factory, BigInt(1_100_000) * BigInt(10**18));
             await expect(
                 factory.connect(poolOwner).mintPool(
                     poolOwner,
@@ -133,8 +133,8 @@ describe("StakingPool", function () {
     
         it("Should accept pool creation with periods greater than minimum", async function () {
             const { token, factory, poolOwner } = await loadFixture(deployFixture);
-            await token.transfer(poolOwner, 2_100_000);
-            await token.connect(poolOwner).approve(factory, 1_100_000);
+            await token.transfer(poolOwner, BigInt(2_100_000) * BigInt(10**18));
+            await token.connect(poolOwner).approve(factory, BigInt(1_100_000) * BigInt(10**18));
             await expect(
                 factory.connect(poolOwner).mintPool(
                     poolOwner,
@@ -147,8 +147,8 @@ describe("StakingPool", function () {
     
         it("Should verify correct parameters after pool creation", async function () {
             const { token, factory, poolOwner } = await loadFixture(deployFixture);
-            await token.transfer(poolOwner, 2_100_000);
-            await token.connect(poolOwner).approve(factory, 1_100_000);
+            await token.transfer(poolOwner, BigInt(2_100_000) * BigInt(10**18));
+            await token.connect(poolOwner).approve(factory, BigInt(1_100_000) * BigInt(10**18));
             const tx = await factory.connect(poolOwner).mintPool(
                 poolOwner,
                 "",
@@ -168,8 +168,8 @@ describe("StakingPool", function () {
     
         it("Should reject zero periods", async function () {
             const { token, factory, poolOwner } = await loadFixture(deployFixture);
-            await token.transfer(poolOwner, 2_100_000);
-            await token.connect(poolOwner).approve(factory, 1_100_000);
+            await token.transfer(poolOwner, BigInt(2_100_000) * BigInt(10**18));
+            await token.connect(poolOwner).approve(factory, BigInt(1_100_000) * BigInt(10**18));
             await expect(
                 factory.connect(poolOwner).mintPool(
                     poolOwner,
@@ -193,34 +193,34 @@ describe("StakingPool", function () {
         it("Should allow delegators to stake tokens", async function () {
             const { pool, token, delegator1 } = await loadFixture(deployFixture);
 
-            await token.transfer(delegator1, 100_000);
-            await token.connect(delegator1).approve(pool, 100_000);
+            await token.transfer(delegator1, BigInt(100_000) * BigInt(10**18));
+            await token.connect(delegator1).approve(pool, BigInt(100_000) * BigInt(10**18));
 
-            await expect(pool.connect(delegator1).stake(100_000))
+            await expect(pool.connect(delegator1).stake(BigInt(100_000) * BigInt(10**18)))
                 .to.emit(pool, "Staked")
-                .withArgs(await delegator1.getAddress(), 100_000);
+                .withArgs(await delegator1.getAddress(), BigInt(100_000) * BigInt(10**18));
 
-            expect(await pool.currentStake(await delegator1.getAddress())).to.equal(100_000);
-            expect(await pool.totalStake()).to.equal(1_100_000);
+            expect(await pool.currentStake(await delegator1.getAddress())).to.equal(BigInt(100_000) * BigInt(10**18));
+            expect(await pool.totalStake()).to.equal(BigInt(1_100_000) * BigInt(10**18));
         });
 
         it("Should fail if delegator has insufficient tokens", async function () {
             const { pool, delegator1 } = await loadFixture(deployFixture);
 
-            await expect(pool.connect(delegator1).stake(100_000))
+            await expect(pool.connect(delegator1).stake(BigInt(100_000) * BigInt(10**18)))
                 .to.be.reverted;
         });
 
         it("Should track multiple stakes from same delegator", async function () {
             const { pool, token, delegator1 } = await loadFixture(deployFixture);
 
-            await token.transfer(delegator1, 200_000);
-            await token.connect(delegator1).approve(pool, 200_000);
+            await token.transfer(delegator1, BigInt(200_000) * BigInt(10**18));
+            await token.connect(delegator1).approve(pool, BigInt(200_000) * BigInt(10**18));
 
-            await pool.connect(delegator1).stake(100_000);
-            await pool.connect(delegator1).stake(50_000);
+            await pool.connect(delegator1).stake(BigInt(100_000) * BigInt(10**18));
+            await pool.connect(delegator1).stake(BigInt(50_000) * BigInt(10**18));
 
-            expect(await pool.currentStake(await delegator1.getAddress())).to.equal(150_000);
+            expect(await pool.currentStake(await delegator1.getAddress())).to.equal(BigInt(150_000) * BigInt(10**18));
         });
     });
 
@@ -317,21 +317,22 @@ describe("StakingPool", function () {
             const totalVestingPeriod = BLOCKS_PER_DAY * MIN_VESTING_PERIOD_DAYS;
             const currentBlock = await ethers.provider.getBlockNumber();
             const blocksSinceVestingStart = currentBlock - startBlock - (BLOCKS_PER_DAY * MIN_LOCK_PERIOD_DAYS);
-            const totalStake = 1_000_000;
-            const expectedAmount = Math.floor((totalStake * blocksSinceVestingStart) / totalVestingPeriod);
+            const totalStake = BigInt(1_000_000)*BigInt(10**18);
+            const expectedAmount =
+                (totalStake * BigInt(blocksSinceVestingStart)) / BigInt(totalVestingPeriod);
     
             const availableAmount = await pool.getAvailableSelfStake();
             expect(availableAmount).to.be.closeTo(
                 BigInt(expectedAmount),
-                BigInt(5000)  // tolerance due to block timing variations
+                BigInt(5000)*BigInt(10**18)  // tolerance due to block timing variations
             );
     
             // unstake
-            await expect(pool.connect(poolOwner).unstake(Number(availableAmount)))
+            await expect(pool.connect(poolOwner).unstake(availableAmount))
                 .to.emit(pool, "Unstaked")
                 .withArgs(poolOwner.address, availableAmount);
     
-            expect(await pool.selfStake()).to.equal(BigInt(1_000_000) - availableAmount);
+            expect(await pool.selfStake()).to.equal(BigInt(1_000_000) * BigInt(10**18) - availableAmount);
         });
     });
 
@@ -339,9 +340,9 @@ describe("StakingPool", function () {
         it("Should correctly distribute rewards with fees", async function () {
             const { pool, token, delegator1 } = await loadFixture(deployFixture);
 
-            await token.transfer(delegator1, 1_000_000);
-            await token.connect(delegator1).approve(pool, 1_000_000);
-            await pool.connect(delegator1).stake(1_000_000);
+            await token.transfer(delegator1, BigInt(1_000_000) * BigInt(10**18));
+            await token.connect(delegator1).approve(pool, BigInt(1_000_000) * BigInt(10**18));
+            await pool.connect(delegator1).stake(BigInt(1_000_000) * BigInt(10**18));
 
             const initialDelegatorStake = await pool.currentStake(await delegator1.getAddress());
             const initialSelfStake = await pool.selfStake();
@@ -371,12 +372,12 @@ describe("StakingPool", function () {
             const { pool, token, delegator1, delegator2 } = await loadFixture(deployFixture);
 
             // delegator1: 600k, delegator2: 400k
-            await token.transfer(delegator1, 600_000);
-            await token.transfer(delegator2, 400_000);
-            await token.connect(delegator1).approve(pool, 600_000);
-            await token.connect(delegator2).approve(pool, 400_000);
-            await pool.connect(delegator1).stake(600_000);
-            await pool.connect(delegator2).stake(400_000);
+            await token.transfer(delegator1, BigInt(600_000) * BigInt(10**18));
+            await token.transfer(delegator2, BigInt(400_000) * BigInt(10**18));
+            await token.connect(delegator1).approve(pool, BigInt(600_000) * BigInt(10**18));
+            await token.connect(delegator2).approve(pool, BigInt(400_000) * BigInt(10**18));
+            await pool.connect(delegator1).stake(BigInt(600_000) * BigInt(10**18));
+            await pool.connect(delegator2).stake(BigInt(400_000) * BigInt(10**18));
 
             const initialStake1 = BigInt(await pool.currentStake(await delegator1.getAddress()));
             const initialStake2 = BigInt(await pool.currentStake(await delegator2.getAddress()));
@@ -391,7 +392,7 @@ describe("StakingPool", function () {
                 "0x100000000000000000",
             ]);
             const tokenSigner = await hre.ethers.getSigner(token.target.toString());
-            await pool.connect(tokenSigner).replenish(1000);
+            await pool.connect(tokenSigner).replenish(BigInt(1000) * BigInt(10**18));
 
             const stake1Increase = BigInt(await pool.currentStake(await delegator1.getAddress())) - initialStake1;
             const stake2Increase = BigInt(await pool.currentStake(await delegator2.getAddress())) - initialStake2;
@@ -439,10 +440,10 @@ describe("StakingPool", function () {
             it("Should track additional stakes during lock period", async function () {
                 const { pool, poolOwner, token } = await loadFixture(deployFixture);
 
-                await token.connect(poolOwner).approve(pool, 500_000);
-                await pool.connect(poolOwner).stake(500_000);
+                await token.connect(poolOwner).approve(pool, BigInt(500_000) * BigInt(10**18));
+                await pool.connect(poolOwner).stake(BigInt(500_000) * BigInt(10**18));
 
-                expect(await pool.selfStake()).to.equal(1_500_000);
+                expect(await pool.selfStake()).to.equal(BigInt(1_500_000) * BigInt(10**18));
                 expect(await pool.getAvailableSelfStake()).to.equal(0);
             });
         });
@@ -454,8 +455,8 @@ describe("StakingPool", function () {
                 // just after lock period
                 await mine(BLOCKS_PER_DAY * (MIN_LOCK_PERIOD_DAYS + 1));
 
-                const totalAmount = 1_000_000;
-                const expectedDailyRate = Math.floor(totalAmount / MIN_VESTING_PERIOD_DAYS);
+                const totalAmount = BigInt(1_000_000) * BigInt(10**18);
+                const expectedDailyRate = totalAmount / BigInt(MIN_VESTING_PERIOD_DAYS);
 
                 const actualRate = await pool.getDailyVestingRate();
                 expect(actualRate).to.equal(expectedDailyRate);
@@ -472,14 +473,13 @@ describe("StakingPool", function () {
                 await mine(BLOCKS_PER_DAY * quarterVesting);
 
                 const availableAt25 = await pool.getAvailableSelfStake();
-                const expectedAt25 = Math.floor(
-                    (1_000_000 * (BLOCKS_PER_DAY * quarterVesting)) / 
-                    (BLOCKS_PER_DAY * MIN_VESTING_PERIOD_DAYS)
-                );
+                const expectedAt25 = BigInt(1_000_000) * BigInt(10 ** 18) *
+                    BigInt(BLOCKS_PER_DAY) * BigInt(quarterVesting) /
+                        BigInt(BLOCKS_PER_DAY * MIN_VESTING_PERIOD_DAYS);
 
                 expect(availableAt25).to.be.closeTo(
                     BigInt(expectedAt25),
-                    BigInt(5000)
+                    BigInt(5000) * BigInt(10**18)
                 );
             });
 
@@ -495,32 +495,31 @@ describe("StakingPool", function () {
                 await mine(BLOCKS_PER_DAY * halfVesting);
 
                 const firstAvailable = await pool.getAvailableSelfStake();
-                const firstWithdrawal = Math.floor(Number(firstAvailable) / 2);
+                const firstWithdrawal = firstAvailable / BigInt(2);
 
                 // 1st withdrawal
                 await pool.connect(poolOwner).unstake(firstWithdrawal);
                 const reducedSelfStake = await pool.selfStake();
 
                 // another quarter through vesting
-                await mine(BLOCKS_PER_DAY * Math.floor(MIN_VESTING_PERIOD_DAYS * 0.25));
+                await mine(BLOCKS_PER_DAY *Math.floor(MIN_VESTING_PERIOD_DAYS * 0.25));
 
                 const currentBlock = await ethers.provider.getBlockNumber();
                 const vestedBlocks = currentBlock - vestingStartBlock;
                 const vestingDuration = BLOCKS_PER_DAY * MIN_VESTING_PERIOD_DAYS;
 
-                const totalVestedAmount = Math.floor(
-                    (Number(reducedSelfStake) * vestedBlocks) / vestingDuration
-                );
-                const expectedAvailable = totalVestedAmount - firstWithdrawal;
+                const totalVestedAmount =
+                    (reducedSelfStake * BigInt(vestedBlocks)) / BigInt(vestingDuration);
+                const expectedAvailable = totalVestedAmount - BigInt(firstWithdrawal);
 
                 const actualAvailable = await pool.getAvailableSelfStake();
                 expect(actualAvailable).to.be.closeTo(
                     BigInt(expectedAvailable),
-                    BigInt(10000)
+                    BigInt(10000) * BigInt(10**18)
                 );
 
                 // 2nd withdrawal
-                await pool.connect(poolOwner).unstake(Number(actualAvailable));
+                await pool.connect(poolOwner).unstake(actualAvailable);
                 
                 const totalWithdrawn = await pool.totalWithdrawnSelfStake();
                 expect(totalWithdrawn).to.equal(BigInt(firstWithdrawal) + actualAvailable);
@@ -544,10 +543,10 @@ describe("StakingPool", function () {
                 const { pool, poolOwner, token } = await loadFixture(deployFixture);
                 await mine(BLOCKS_PER_DAY * (MIN_LOCK_PERIOD_DAYS + MIN_VESTING_PERIOD_DAYS));
                 // Add more stake
-                await token.connect(poolOwner).approve(pool, 500_000);
-                await pool.connect(poolOwner).stake(500_000);
+                await token.connect(poolOwner).approve(pool, BigInt(500_000) * BigInt(10**18));
+                await pool.connect(poolOwner).stake(BigInt(500_000) * BigInt(10**18));
                 const available = await pool.getAvailableSelfStake();
-                expect(available).to.equal(1_500_000);
+                expect(available).to.equal(BigInt(1_500_000) * BigInt(10**18));
             });
         });
 
@@ -564,7 +563,7 @@ describe("StakingPool", function () {
             it("Should prevent non-owner from accessing locked stake", async function () {
                 const { pool, delegator1 } = await loadFixture(deployFixture);
                 await mine(BLOCKS_PER_DAY * (MIN_LOCK_PERIOD_DAYS + MIN_VESTING_PERIOD_DAYS));
-                await expect(pool.connect(delegator1).unstake(1_000_000))
+                await expect(pool.connect(delegator1).unstake(BigInt(1_000_000) * BigInt(10**18)))
                     .to.be.revertedWith("amount bigger than stake");
             });
 
@@ -576,16 +575,16 @@ describe("StakingPool", function () {
                 await mine(BLOCKS_PER_DAY * Math.floor(MIN_VESTING_PERIOD_DAYS * 0.75));
 
                 const available = await pool.getAvailableSelfStake();
-                const firstWithdrawal = Math.floor(Number(available) / 2);
+                const firstWithdrawal = available / BigInt(2);
                 
                 await pool.connect(poolOwner).unstake(firstWithdrawal);
                 await mine(BLOCKS_PER_DAY * 30);
 
                 const newAvailable = await pool.getAvailableSelfStake();
-                await pool.connect(poolOwner).unstake(Number(newAvailable));
+                await pool.connect(poolOwner).unstake(newAvailable);
 
                 const totalWithdrawn = await pool.totalWithdrawnSelfStake();
-                expect(totalWithdrawn).to.equal(BigInt(firstWithdrawal) + BigInt(newAvailable));
+                expect(totalWithdrawn).to.equal(firstWithdrawal + newAvailable);
             });
         });
     });

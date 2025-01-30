@@ -7,7 +7,7 @@ async function updateMATToken() {
     console.log("MATTOKEN_ADDRESS", MATTOKEN_ADDRESS);
     const MATTokenFactory = await ethers.getContractFactory("MATToken");
     const instance = await MATTokenFactory.attach(MATTOKEN_ADDRESS) as MATToken;
-    console.log("PoolFactory address", await instance.owner());
+    console.log("PoolFactory address", await instance.poolFactory());
     const token = await upgrades.upgradeProxy(MATTOKEN_ADDRESS, MATTokenFactory);
     console.log("Token upgraded");
 }

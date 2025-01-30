@@ -33,7 +33,7 @@ describe("MATToken", function () {
         const poolFactory = (await StakingPoolFactoryFactory.deploy()) as StakingPoolFactory;
         await poolFactory.waitForDeployment();
         // contracts initialization
-        await token.initialize("MATToken", "MAT", owner, 40_000_000, poolFactory);
+        await token.initialize("MATToken", "MAT", owner, BigInt(40_000_000) * BigInt(10**18), poolFactory);
         await poolFactory.initialize(token.getAddress(), beacon.getAddress());
         const PoolOwnershipFactory =
             await ethers.getContractFactory("PoolOwnership");
