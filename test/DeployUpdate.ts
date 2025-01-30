@@ -18,7 +18,7 @@ describe("Deployment", function () {
 
         const instance = await upgrades.deployProxy(Token,
             ["MATToken", "MAT", owner.address, 40_000_000, poolFactoryAddress]) as MATToken;
-        console.log("Token deployed to:", instance);
+        console.log("Token deployed to:", instance.target);
         const upgraded = await upgrades.upgradeProxy(await instance.getAddress(), TokenV2) as MATToken;
 
         const value = await upgraded.poolFactory();

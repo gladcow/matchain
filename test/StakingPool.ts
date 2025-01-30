@@ -317,17 +317,18 @@ describe("StakingPool", function () {
             const totalVestingPeriod = BLOCKS_PER_DAY * MIN_VESTING_PERIOD_DAYS;
             const currentBlock = await ethers.provider.getBlockNumber();
             const blocksSinceVestingStart = currentBlock - startBlock - (BLOCKS_PER_DAY * MIN_LOCK_PERIOD_DAYS);
-            const totalStake = 1_000_000;
-            const expectedAmount = Math.floor((totalStake * blocksSinceVestingStart) / totalVestingPeriod);
+            const totalStake = BigInt(1_000_000)*BigInt(10**18);
+            const expectedAmount =
+                (totalStake * BigInt(blocksSinceVestingStart)) / BigInt(totalVestingPeriod);
     
             const availableAmount = await pool.getAvailableSelfStake();
             expect(availableAmount).to.be.closeTo(
                 BigInt(expectedAmount),
-                BigInt(5000)  // tolerance due to block timing variations
+                BigInt(5000)*BigInt(10**18)  // tolerance due to block timing variations
             );
     
             // unstake
-            await expect(pool.connect(poolOwner).unstake(Number(availableAmount)))
+            await expect(pool.connect(poolOwner).unstake(availableAmount))
                 .to.emit(pool, "Unstaked")
                 .withArgs(poolOwner.address, availableAmount);
     
@@ -455,7 +456,7 @@ describe("StakingPool", function () {
                 await mine(BLOCKS_PER_DAY * (MIN_LOCK_PERIOD_DAYS + 1));
 
                 const totalAmount = BigInt(1_000_000) * BigInt(10**18);
-                const expectedDailyRate = Math.floor(Number(totalAmount / BigInt(MIN_VESTING_PERIOD_DAYS)));
+                const expectedDailyRate = totalAmount / BigInt(MIN_VESTING_PERIOD_DAYS);
 
                 const actualRate = await pool.getDailyVestingRate();
                 expect(actualRate).to.equal(expectedDailyRate);
@@ -472,10 +473,9 @@ describe("StakingPool", function () {
                 await mine(BLOCKS_PER_DAY * quarterVesting);
 
                 const availableAt25 = await pool.getAvailableSelfStake();
-                const expectedAt25 = Math.floor(
-                    Number((BigInt(1_000_000) * BigInt(10 ** 18) * BigInt(BLOCKS_PER_DAY * quarterVesting)) /
-                        BigInt(BLOCKS_PER_DAY * MIN_VESTING_PERIOD_DAYS))
-                );
+                const expectedAt25 = BigInt(1_000_000) * BigInt(10 ** 18) *
+                    BigInt(BLOCKS_PER_DAY) * BigInt(quarterVesting) /
+                        BigInt(BLOCKS_PER_DAY * MIN_VESTING_PERIOD_DAYS);
 
                 expect(availableAt25).to.be.closeTo(
                     BigInt(expectedAt25),
@@ -495,32 +495,31 @@ describe("StakingPool", function () {
                 await mine(BLOCKS_PER_DAY * halfVesting);
 
                 const firstAvailable = await pool.getAvailableSelfStake();
-                const firstWithdrawal = Math.floor(Number(firstAvailable) / 2);
+                const firstWithdrawal = firstAvailable / BigInt(2);
 
                 // 1st withdrawal
                 await pool.connect(poolOwner).unstake(firstWithdrawal);
                 const reducedSelfStake = await pool.selfStake();
 
                 // another quarter through vesting
-                await mine(BLOCKS_PER_DAY * Math.floor(MIN_VESTING_PERIOD_DAYS * 0.25));
+                await mine(BLOCKS_PER_DAY *Math.floor(MIN_VESTING_PERIOD_DAYS * 0.25));
 
                 const currentBlock = await ethers.provider.getBlockNumber();
                 const vestedBlocks = currentBlock - vestingStartBlock;
                 const vestingDuration = BLOCKS_PER_DAY * MIN_VESTING_PERIOD_DAYS;
 
-                const totalVestedAmount = Math.floor(
-                    (Number(reducedSelfStake) * vestedBlocks) / vestingDuration
-                );
-                const expectedAvailable = totalVestedAmount - firstWithdrawal;
+                const totalVestedAmount =
+                    (reducedSelfStake * BigInt(vestedBlocks)) / BigInt(vestingDuration);
+                const expectedAvailable = totalVestedAmount - BigInt(firstWithdrawal);
 
                 const actualAvailable = await pool.getAvailableSelfStake();
                 expect(actualAvailable).to.be.closeTo(
                     BigInt(expectedAvailable),
-                    BigInt(10000)
+                    BigInt(10000) * BigInt(10**18)
                 );
 
                 // 2nd withdrawal
-                await pool.connect(poolOwner).unstake(Number(actualAvailable));
+                await pool.connect(poolOwner).unstake(actualAvailable);
                 
                 const totalWithdrawn = await pool.totalWithdrawnSelfStake();
                 expect(totalWithdrawn).to.equal(BigInt(firstWithdrawal) + actualAvailable);
@@ -576,16 +575,16 @@ describe("StakingPool", function () {
                 await mine(BLOCKS_PER_DAY * Math.floor(MIN_VESTING_PERIOD_DAYS * 0.75));
 
                 const available = await pool.getAvailableSelfStake();
-                const firstWithdrawal = Math.floor(Number(available) / 2);
+                const firstWithdrawal = available / BigInt(2);
                 
                 await pool.connect(poolOwner).unstake(firstWithdrawal);
                 await mine(BLOCKS_PER_DAY * 30);
 
                 const newAvailable = await pool.getAvailableSelfStake();
-                await pool.connect(poolOwner).unstake(Number(newAvailable));
+                await pool.connect(poolOwner).unstake(newAvailable);
 
                 const totalWithdrawn = await pool.totalWithdrawnSelfStake();
-                expect(totalWithdrawn).to.equal(BigInt(firstWithdrawal) + BigInt(newAvailable));
+                expect(totalWithdrawn).to.equal(firstWithdrawal + newAvailable);
             });
         });
     });

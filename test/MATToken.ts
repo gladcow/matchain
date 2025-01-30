@@ -37,7 +37,7 @@ describe("MATToken", function () {
         const poolFactory = (await StakingPoolFactoryFactory.deploy()) as StakingPoolFactory;
         await poolFactory.waitForDeployment();
         // contracts initialization
-        await token.initialize("MATToken", "MAT", owner, 40_000_000, poolFactory);
+        await token.initialize("MATToken", "MAT", owner, BigInt(40_000_000) * BigInt(10**18), poolFactory);
         await poolFactory.initialize(token.getAddress(), beacon.getAddress());
         const PoolOwnershipFactory =
             await ethers.getContractFactory("PoolOwnership");
@@ -73,7 +73,7 @@ describe("MATToken", function () {
             expect(await token.name()).to.equal("MATToken");
             expect(await token.symbol()).to.equal("MAT");
             expect(await token.owner()).to.equal(owner.address);
-            expect(await token.balanceOf(owner.address)).to.equal(40_000_000);
+            expect(await token.balanceOf(owner.address)).to.equal(BigInt(40_000_000) * BigInt(10**18));
             expect(await token.poolFactory()).to.equal(await poolFactory.getAddress());
 
             // Since poolFactory.initialize() happens after token initialization,
@@ -95,8 +95,8 @@ describe("MATToken", function () {
     describe("Pool Management", function () {
         async function createPool(token: MATToken, poolFactory: StakingPoolFactory, owner: any) {
             const factoryAddress = await poolFactory.getAddress();
-            await token.transfer(owner.address, 1_100_000);
-            await token.connect(owner).approve(factoryAddress, 1_000_000);
+            await token.transfer(owner.address, BigInt(1_100_000)*BigInt(10**18));
+            await token.connect(owner).approve(factoryAddress, BigInt(1_000_000)*BigInt(10**18));
             const mintTx = await poolFactory.connect(owner).mintPool(owner.address, "", lockPeriodDays, vestingPeriodDays);
             const mintReceipt = await mintTx.wait();
             const poolAddress = ethers.getAddress(
@@ -109,8 +109,8 @@ describe("MATToken", function () {
         it("Should register new pools correctly", async function () {
             const { token, poolFactory, poolOwner1 } = await loadFixture(deployFixture);
 
-            await token.transfer(poolOwner1.address, 1_100_000);
-            await token.connect(poolOwner1).approve(await poolFactory.getAddress(), 1_000_000);
+            await token.transfer(poolOwner1.address, BigInt(1_100_000)*BigInt(10**18));
+            await token.connect(poolOwner1).approve(poolFactory.target, BigInt(1_000_000)*BigInt(10**18));
 
             const mintTx = await poolFactory.connect(poolOwner1).mintPool(poolOwner1.address, "", lockPeriodDays, vestingPeriodDays);
             const mintReceipt = await mintTx.wait();
@@ -140,8 +140,8 @@ describe("MATToken", function () {
             // Try to create one more pool
             if (otherAccounts[Number(maxPools) - 1]) {
                 const extraSigner = otherAccounts[Number(maxPools) - 1];
-                await token.transfer(extraSigner.address, 1_100_000);
-                await token.connect(extraSigner).approve(await poolFactory.getAddress(), 1_000_000);
+                await token.transfer(extraSigner.address, BigInt(1_100_000)*BigInt(10**18));
+                await token.connect(extraSigner).approve(poolFactory.target, BigInt(1_000_000)*BigInt(10**18));
 
                 // This should still work but pool won't be active in reward distribution
                 await poolFactory.connect(extraSigner).mintPool(extraSigner.address, "", lockPeriodDays, vestingPeriodDays);
@@ -172,7 +172,7 @@ describe("MATToken", function () {
 
             const factorySigner = await hre.ethers.getSigner(factoryAddress);
 
-            await token.transfer(poolOwner1.address, 2_000_000); // Double MIN_POOL_SELFSTAKE to be safe
+            await token.transfer(poolOwner1.address, BigInt(2_000_000)*BigInt(10**18)); // Double MIN_POOL_SELFSTAKE to be safe
 
             const initialLength = await token._pools.length;
 
