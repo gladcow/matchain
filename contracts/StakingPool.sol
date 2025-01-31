@@ -7,6 +7,9 @@ import "@openzeppelin/contracts-upgradeable/proxy/utils/Initializable.sol";
 import "@openzeppelin/contracts/utils/structs/EnumerableSet.sol";
 import {MATToken, MIN_POOL_SELFSTAKE} from "./MATToken.sol";
 
+uint256 constant MIN_LOCK_PERIOD_DAYS = 730; // 2 years
+uint256 constant MIN_VESTING_PERIOD_DAYS = 1095; // 3 years
+
 contract StakingPool is Initializable, OwnableUpgradeable {
     using EnumerableSet for EnumerableSet.AddressSet;
 
@@ -54,8 +57,8 @@ contract StakingPool is Initializable, OwnableUpgradeable {
          uint256 _lockPeriodInDays,      // Initial lock period in days
         uint256 _vestingDurationInDays  // Vesting duration in days
     ) public initializer {
-        require(_lockPeriodInDays > 0, "Lock period must be greater than 0");
-        require(_vestingDurationInDays > 0, "Vesting duration must be greater than 0");
+        require(_lockPeriodInDays >= MIN_LOCK_PERIOD_DAYS, "Lock period must be at least 2 years");
+        require(_vestingDurationInDays >= MIN_VESTING_PERIOD_DAYS, "Vesting period must be at least 3 years");
         ownershipNFT = _ownershipNFT;
         token = _token;
         __Ownable_init(ownershipNFT.ownerOf(uint160(address(this))));
@@ -189,7 +192,7 @@ contract StakingPool is Initializable, OwnableUpgradeable {
     }
 
     function active() public view returns (bool) {
-        return selfStake > MIN_POOL_SELFSTAKE;
+        return selfStake >= MIN_POOL_SELFSTAKE;
     }
 
     function replenish(uint256 amount) public {

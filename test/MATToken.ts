@@ -4,7 +4,7 @@ import {
 import { expect } from "chai";
 import hre from "hardhat";
 const { ethers, upgrades } = require("hardhat");
-import {MATToken, StakingPoolFactory, PoolOwnership, StakingPool} from "../typechain-types";
+import { MATToken, StakingPoolFactory, PoolOwnership, StakingPool } from "../typechain-types";
 import { lock } from "ethers";
 const { mine } = require("@nomicfoundation/hardhat-network-helpers");
 
@@ -37,7 +37,7 @@ describe("MATToken", function () {
         const poolFactory = (await StakingPoolFactoryFactory.deploy()) as StakingPoolFactory;
         await poolFactory.waitForDeployment();
         // contracts initialization
-        await token.initialize("MATToken", "MAT", owner, BigInt(40_000_000) * BigInt(10**18), poolFactory);
+        await token.initialize("MATToken", "MAT", owner, poolFactory);
         await poolFactory.initialize(token.getAddress(), beacon.getAddress());
         const PoolOwnershipFactory =
             await ethers.getContractFactory("PoolOwnership");
@@ -73,7 +73,7 @@ describe("MATToken", function () {
             expect(await token.name()).to.equal("MATToken");
             expect(await token.symbol()).to.equal("MAT");
             expect(await token.owner()).to.equal(owner.address);
-            expect(await token.balanceOf(owner.address)).to.equal(BigInt(40_000_000) * BigInt(10**18));
+            expect(await token.balanceOf(owner.address)).to.equal(BigInt(40_000_000) * BigInt(10 ** 18));
             expect(await token.poolFactory()).to.equal(await poolFactory.getAddress());
 
             // Since poolFactory.initialize() happens after token initialization,
@@ -87,7 +87,7 @@ describe("MATToken", function () {
         it("Should not allow reinitialization", async function () {
             const { token, owner, poolFactory } = await loadFixture(deployFixture);
 
-            await expect(token.initialize("NewToken", "NEW", owner, 1000, poolFactory))
+            await expect(token.initialize("NewToken", "NEW", owner, poolFactory))
                 .to.be.reverted;
         });
     });
@@ -95,8 +95,8 @@ describe("MATToken", function () {
     describe("Pool Management", function () {
         async function createPool(token: MATToken, poolFactory: StakingPoolFactory, owner: any) {
             const factoryAddress = await poolFactory.getAddress();
-            await token.transfer(owner.address, BigInt(1_100_000)*BigInt(10**18));
-            await token.connect(owner).approve(factoryAddress, BigInt(1_000_000)*BigInt(10**18));
+            await token.transfer(owner.address, BigInt(1_100_000) * BigInt(10 ** 18));
+            await token.connect(owner).approve(factoryAddress, BigInt(1_000_000) * BigInt(10 ** 18));
             const mintTx = await poolFactory.connect(owner).mintPool(owner.address, "", lockPeriodDays, vestingPeriodDays);
             const mintReceipt = await mintTx.wait();
             const poolAddress = ethers.getAddress(
@@ -109,8 +109,8 @@ describe("MATToken", function () {
         it("Should register new pools correctly", async function () {
             const { token, poolFactory, poolOwner1 } = await loadFixture(deployFixture);
 
-            await token.transfer(poolOwner1.address, BigInt(1_100_000)*BigInt(10**18));
-            await token.connect(poolOwner1).approve(poolFactory.target, BigInt(1_000_000)*BigInt(10**18));
+            await token.transfer(poolOwner1.address, BigInt(1_100_000) * BigInt(10 ** 18));
+            await token.connect(poolOwner1).approve(poolFactory.target, BigInt(1_000_000) * BigInt(10 ** 18));
 
             const mintTx = await poolFactory.connect(poolOwner1).mintPool(poolOwner1.address, "", lockPeriodDays, vestingPeriodDays);
             const mintReceipt = await mintTx.wait();
@@ -140,8 +140,8 @@ describe("MATToken", function () {
             // Try to create one more pool
             if (otherAccounts[Number(maxPools) - 1]) {
                 const extraSigner = otherAccounts[Number(maxPools) - 1];
-                await token.transfer(extraSigner.address, BigInt(1_100_000)*BigInt(10**18));
-                await token.connect(extraSigner).approve(poolFactory.target, BigInt(1_000_000)*BigInt(10**18));
+                await token.transfer(extraSigner.address, BigInt(1_100_000) * BigInt(10 ** 18));
+                await token.connect(extraSigner).approve(poolFactory.target, BigInt(1_000_000) * BigInt(10 ** 18));
 
                 // This should still work but pool won't be active in reward distribution
                 await poolFactory.connect(extraSigner).mintPool(extraSigner.address, "", lockPeriodDays, vestingPeriodDays);
@@ -172,7 +172,7 @@ describe("MATToken", function () {
 
             const factorySigner = await hre.ethers.getSigner(factoryAddress);
 
-            await token.transfer(poolOwner1.address, BigInt(2_000_000)*BigInt(10**18)); // Double MIN_POOL_SELFSTAKE to be safe
+            await token.transfer(poolOwner1.address, BigInt(2_000_000) * BigInt(10 ** 18)); // Double MIN_POOL_SELFSTAKE to be safe
 
             const initialLength = await token._pools.length;
 
@@ -201,4 +201,81 @@ describe("MATToken", function () {
             ).to.be.revertedWith("Only pool factory");
         });
     });
+
+    describe("Halving Mechanism", function () {
+        async function createPool(token: MATToken, poolFactory: StakingPoolFactory, owner: any) {
+            const factoryAddress = await poolFactory.getAddress();
+            await token.transfer(owner.address, BigInt(1_100_000) * BigInt(10 ** 18));
+            await token.connect(owner).approve(factoryAddress, BigInt(1_000_000) * BigInt(10 ** 18));
+            const mintTx = await poolFactory.connect(owner).mintPool(owner.address, "", lockPeriodDays, vestingPeriodDays);
+            const mintReceipt = await mintTx.wait();
+            const poolAddress = ethers.getAddress(
+                "0x" + BigInt(mintReceipt?.logs[4].data!).toString(16).padStart(40, '0')
+            );
+            const StakingPoolFactory = await hre.ethers.getContractFactory("StakingPool");
+            return StakingPoolFactory.attach(poolAddress) as StakingPool;
+        }
+
+        it("Should correctly implement halving mechanism", async function () {
+            const { token, poolFactory, poolOwner1, otherAccounts, owner } = await loadFixture(deployFixture);
+
+            // multiple pools to ensure reward distribution works
+            const maxPools = await token.MAX_POOL_NUMBER();
+            for (let i = 0; i < Number(maxPools) - 1; i++) {
+                if (otherAccounts[i]) {
+                    await createPool(token, poolFactory, otherAccounts[i]);
+                }
+            }
+            // console.log('Initial state:');
+            // console.log('Total Emitted:', await token.totalEmitted());
+            // console.log('Current Halving Period:', await token.currentHalvingPeriod());
+            // console.log('Last Reward Distribution Block:', await token._lastRewardDistributionBlock());
+            // console.log('Current Block Number:', await ethers.provider.getBlockNumber());
+
+            // exact REWARD_PER_THREE_BLOCKS value
+            const rewardPerThreeBlocks = await token.REWARD_PER_THREE_BLOCKS();
+            // console.log('Reward Per Three Blocks:', rewardPerThreeBlocks);
+            
+            // calculate initial block reward exactly as in the contract
+            let initialBlockReward = rewardPerThreeBlocks / 3n;
+            // console.log('Initial Block Reward:', initialBlockReward);
+            //
+            let currentBlockReward = await token.getCurrentBlockReward();
+            // console.log('Current Block Reward:', currentBlockReward);
+
+            // ensure initial block reward matches contract's calculation
+            expect(currentBlockReward).to.equal(initialBlockReward,
+                "Initial block reward does not match expected value");
+
+            // first halving
+            const blocksPerHalving = await token.BLOCKS_PER_HALVING();
+            await mine(Number(blocksPerHalving));
+
+            // console.log('Before Reward Distribution:');
+            // console.log('Current Block Number:', await ethers.provider.getBlockNumber());
+            // console.log('Last Reward Distribution Block:', await token._lastRewardDistributionBlock());
+
+            // trigger reward distribution
+            await token.rewardDistribution();
+
+            // console.log('After Reward Distribution:');
+            // console.log('Total Emitted:', await token.totalEmitted());
+            // console.log('Current Halving Period:', await token.currentHalvingPeriod());
+
+            // checking halving period and block reward
+            let currentHalvingPeriod = await token.currentHalvingPeriod();
+            expect(currentHalvingPeriod).to.equal(1n);
+
+            let halfedBlockReward = await token.getCurrentBlockReward();
+            // console.log('Halfed Block Reward:', halfedBlockReward);
+            expect(halfedBlockReward).to.equal(initialBlockReward >> 1n);
+
+            // // additional checks
+            // const totalSupply = await token.totalSupply();
+            // const maxSupply = await token.MAX_SUPPLY();
+            // console.log('Total Supply:', totalSupply);
+            // console.log('Max Supply:', maxSupply);
+        });
+    });
+
 });

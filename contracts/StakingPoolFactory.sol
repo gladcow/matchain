@@ -14,9 +14,6 @@ contract StakingPoolFactory is Initializable {
     address private upgradeableBeacon;
     uint256 private saltNonce;
 
-    uint256 public constant MIN_LOCK_PERIOD_DAYS = 730;  // 2 years
-    uint256 public constant MIN_VESTING_PERIOD_DAYS = 1095;  // 3 years
-
     event PoolMinted(address pool);
 
     function initialize(address tokenAddress, address beaconAddress) public initializer {

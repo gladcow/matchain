@@ -8,10 +8,19 @@ uint256 constant MIN_POOL_SELFSTAKE = 1_000_000 * 1e18;
 
 contract MATToken is ERC20Upgradeable {
     uint256 public constant MAX_POOL_NUMBER = 21;
+    uint256 public constant BLOCKS_PER_HALVING = 90_000_000;
+    uint256 public constant MAX_SUPPLY = 60_000_000 * 1e18;   // 60M MAT
+    uint256 public constant INITIAL_SUPPLY = 40_000_000 * 1e18; // 40M MAT
+    uint256 public constant REWARD_PER_THREE_BLOCKS = 1e18;    // 1 MAT per 3 blocks
+
     address[] public _pools;
     uint256 public _lastRewardDistributionBlock;
     address public owner;
     address public poolFactory;
+    
+    // Halving related state
+    uint256 public totalEmitted;
+    uint256 public currentHalvingPeriod;
 
     // reserve some gap for the future upgrades
     uint256[25] private __reserved;
@@ -20,14 +29,27 @@ contract MATToken is ERC20Upgradeable {
         string memory _name,
         string memory _symbol,
         address _owner,
-        uint256 _amount,
         address _poolFactory
     ) public initializer {
         __ERC20_init(_name, _symbol);
         _lastRewardDistributionBlock = block.number;
         owner = _owner;
         poolFactory = _poolFactory;
-        _mint(owner, _amount);
+        _mint(owner, INITIAL_SUPPLY);
+        totalEmitted = INITIAL_SUPPLY;
+        currentHalvingPeriod = 0;
+    }
+
+    function getCurrentBlockReward() public view returns (uint256) {
+        if (totalEmitted >= MAX_SUPPLY) return 0;
+        uint256 baseReward = REWARD_PER_THREE_BLOCKS / 3;
+        uint256 reward = baseReward >> currentHalvingPeriod;
+        uint256 remainingSupply = MAX_SUPPLY - totalEmitted;
+        return reward > remainingSupply ? remainingSupply : reward;
+    }
+
+    function getHalvingPeriod(uint256 blockNumber) public pure returns (uint256) {
+        return blockNumber / BLOCKS_PER_HALVING;
     }
 
     function rewardDistribution() external {
@@ -46,7 +68,30 @@ contract MATToken is ERC20Upgradeable {
             if (poolIndex == MAX_POOL_NUMBER) break;
         }
 
-        uint256 rewardAmount = (blocksPassed * 1e18) / 3; // 3 token per block, TODO: use config
+        require(poolIndex > 0, "No active pools");
+
+        // checking if we entered a new halving period
+        uint256 lastDistributionPeriod = getHalvingPeriod(_lastRewardDistributionBlock);
+        uint256 currentPeriod = getHalvingPeriod(block.number);
+        if (currentPeriod > lastDistributionPeriod) {
+            currentHalvingPeriod = currentPeriod;
+        }
+
+        uint256 blockReward = getCurrentBlockReward();
+        if (blockReward == 0) {
+            _lastRewardDistributionBlock = block.number;
+            return;
+        }
+
+        uint256 rewardAmount = blockReward * blocksPassed;
+        
+        if (totalEmitted + rewardAmount > MAX_SUPPLY) {
+            rewardAmount = MAX_SUPPLY - totalEmitted;
+        }
+        
+        require(rewardAmount > 0, "No rewards to distribute");
+
+        totalEmitted += rewardAmount;
 
         for (uint256 i = 0; i < poolIndex; i++) {
             StakingPool pool = activePools[i];
@@ -54,6 +99,7 @@ contract MATToken is ERC20Upgradeable {
             address poolOwner = pool.owner();
             uint256 amount = rewardAmount / (poolIndex * 2);
             _mint(poolOwner, amount);
+            
             // distribute pool reward
             amount = ((rewardAmount / 2) * pool.totalStake()) / totalStaked;
             _mint(address(pool), amount);
