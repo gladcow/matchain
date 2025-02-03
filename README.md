@@ -1,13 +1,76 @@
-# Sample Hardhat Project
+# Matchain staking contracts
 
-This project demonstrates a basic Hardhat use case. It comes with a sample contract, a test for that contract, and a Hardhat Ignition module that deploys that contract.
+## Common Description
+This is an ERC20 token (MATToken) along with a set of contracts for its staking. The token can be 
+staked by any holder in 21 staking pools, each with different fees. Tokens are minted at a rate of 
+1 token per 3 blocks, and all minted tokens are allocated to pool rewards. Each pool has different 
+owners, with ownership managed through a special NFT. Transferring the NFT moves full ownership 
+(including self-stake ownership and pool management) to the new NFT owner.
 
-Try running some of the following tasks:
+### Reward Distribution
+50% of mining rewards are split equally among the 21 pools (or fewer if a pool has less than 1 million 
+MAT). The remaining 50% of mining rewards are distributed pro-rata based on the amount of MAT staked in 
+each pool.
+
+### MAT Token Contract
+This contract implements an ERC20 interface, facilitates rewards aggregation, and manages pool 
+operations. It enables the PoolFactory to add new pools to the list.
+
+### PoolFactory Contract
+The PoolFactory allows for the creation of new pools. A potential pool owner must send 1,000,000 MAT 
+(configurable) to the Factory to initiate the process.
+
+### Staking Pool Contracts
+These contracts serve as staking pools. Ownership is managed via an NFT interface. All 21 instances 
+share the same source code, utilizing an upgradable contract with a beacon proxy model. Rewards are 
+added to user stake. Unstakes can be claimed after unbonding period in 7 days.
+
+### PoolOwnership Contract
+This contract implements the NFT functionality for pool ownership and also holds the URL containing 
+pool-specific metadata.
+
+## Build and tests 
 
 ```shell
-npx hardhat help
+npx hardhat compile
 npx hardhat test
-REPORT_GAS=true npx hardhat test
-npx hardhat node
-npx hardhat ignition deploy ./ignition/modules/Lock.ts
+```
+
+## Deploy
+`scripts/deploy.ts` deploys MATToken contract, StakingPoolFactory contract and beacon for StakingPool 
+contract
+```shell
+npx DEPLOYER_PRIVATE_KEY=<deployer private key> INITIAL_OWNER_ADDRESS=<address of the contracts owner> \
+hardhat run scripts/deploy.ts --network <network_name>
+```
+`deployer` should have some native token on its account to pay transaction gas. `initial owner` becomes 
+MATToken contract owner and receives 40_000_000 tokens to his account. Also he becomes upgrade admin 
+for all deployed contracts.
+
+Every user with amount >= 1_000_000MAT can mint a staking pool. After deploy only `initial owner` have 
+enough amount of tokens.
+```shell
+npx DEPLOYER_PRIVATE_KEY=<private key of the owner of the tokens> \
+MATTOKEN_ADDRESS=<address of the token contract> \
+POOLOWNER_ADDRESS=<address of the new pool owner> POOL_METADATA=<url to json with NFT metadata> \
+npx hardhat run deploy/mint_pool.ts --network <network_name>
+```
+
+## Upgrade
+Token contract upgrade:
+```shell
+npx DEPLOYER_PRIVATE_KEY=<owner private key> MATTOKEN_ADDRESS=<address of the token contract> \
+hardhat run scripts/upgrade_mattoken.ts --network <network_name>
+```
+
+Pool factory contract upgrade:
+```shell
+npx DEPLOYER_PRIVATE_KEY=<owner private key> POOLFACTORY_ADDRESS=<address of the token contract> \
+hardhat run scripts/upgrade_poolfactory.ts --network <network_name>
+```
+
+Pool contract upgrade:
+```shell
+npx DEPLOYER_PRIVATE_KEY=<owner private key> POOLBEACON_ADDRESS=<address of the pool beacon contract> \
+hardhat run scripts/upgrade_pools.ts --network <network_name>
 ```
