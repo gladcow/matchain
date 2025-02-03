@@ -200,14 +200,19 @@ contract StakingPool is Initializable, OwnableUpgradeable {
         require(amount > 0, "no funds");
         uint256 len = stakeholders.length();
         uint256 oldSelfStake = selfStake;
+        uint256 totalRewardToStakers = 0;
         for (uint256 i = 0; i < len; i++) {
             address staker = stakeholders.at(i);
             uint256 reward = (amount * stakes[staker]) / totalStakedAmount;
-            stakes[staker] += (reward * (10000 - fee)) / 10000;
+            uint256 stakerReward = (reward * (10000 - fee)) / 10000;
+            stakes[staker] += stakerReward;
             selfStake += (reward * fee) / 10000;
+            totalRewardToStakers += stakerReward;
         }
         uint256 ownerReward = (amount * oldSelfStake) / totalStakedAmount;
         selfStake += ownerReward;
+        // Update total staked amount
+        totalStakedAmount += totalRewardToStakers + ownerReward;
         emit Reward(amount);
     }
 
