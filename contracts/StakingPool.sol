@@ -50,6 +50,16 @@ contract StakingPool is Initializable, OwnableUpgradeable {
     event Reward(uint256 amount);
     event FeeChanged(uint256 oldFee, uint256 newFee);
 
+    /**
+    * @dev
+    * _ownershipNFT contract with NFT interface that represent pool ownership, should be init with
+    * this pool token and its owner already
+    * _token token contract
+    * _self selfstake size, it should be sent to pool contract already
+    * _lockPeriodInDays time lock for selfstake,  it should be locked for this amount of days
+    * _vestingDurationInDays selfstake will be unlocked by equal portions on daily basis
+    * during this period after _lockPeriodInDays
+    */
     function initialize(
         PoolOwnership _ownershipNFT,
         MATToken _token,
@@ -90,6 +100,9 @@ contract StakingPool is Initializable, OwnableUpgradeable {
         emit OwnershipTransferred(oldOwner, newOwner);
     }
 
+    /**
+     * @dev allows to make stakes,  can be used by pool owner and any delegator
+     */
     function stake(uint256 amount) public {
         require(
             token.transferFrom(msg.sender, address(this), amount),
@@ -105,13 +118,19 @@ contract StakingPool is Initializable, OwnableUpgradeable {
         emit Staked(msg.sender, amount);
     }
 
+    /**
+     * @dev allows to view current stake for address, can be used for pool owner too
+     */
     function currentStake(address staker) public view returns (uint256) {
-        if (msg.sender == owner()) {
+        if (staker == owner()) {
             return selfStake;
         }
         return stakes[staker];
     }
 
+    /**
+    * @dev initiates unstake,  amount can be claimed after unbonding period
+    */
     function unstake(uint256 amount) public {
         if (msg.sender == owner()) {
             uint256 availableAmount = getAvailableSelfStake();
@@ -131,12 +150,19 @@ contract StakingPool is Initializable, OwnableUpgradeable {
         emit Unstaked(msg.sender, amount);
     }
 
+
+    /**
+    * @dev current user unstakes
+    */
     function pendingUnstakes(
         address staker
     ) public view returns (Unstake[] memory) {
         return unstakes[staker];
     }
 
+    /**
+    * @dev claims available unstakes
+    */
     function claimUnstakes() public {
         uint256 claimableAmount;
         uint newLength;
@@ -159,6 +185,9 @@ contract StakingPool is Initializable, OwnableUpgradeable {
         }
     }
 
+    /**
+    * @dev get selfstake available for unstake
+    */
     function getAvailableSelfStake() public view returns (uint256) {
         uint256 blocksSinceCreation = block.number - poolCreation;
         if (blocksSinceCreation < initialLockPeriod) {
@@ -191,10 +220,17 @@ contract StakingPool is Initializable, OwnableUpgradeable {
         return totalStakedAmount;
     }
 
+    /**
+    * @dev pool is active (aka receives rewards) only if its selfstake is greater than MIN_POOL_SELFSTAKE
+    */
     function active() public view returns (bool) {
         return selfStake >= MIN_POOL_SELFSTAKE;
     }
 
+    /**
+    * @dev can be called by token contract only
+    * distributes reward among stakers and pool owner
+    */
     function replenish(uint256 amount) public {
         require(msg.sender == address(token), "only MATToken");
         require(amount > 0, "no funds");
@@ -216,6 +252,9 @@ contract StakingPool is Initializable, OwnableUpgradeable {
         emit Reward(amount);
     }
 
+    /**
+    * @dev sets pool owner fee,  can be called only by pool owner
+    */
     function setFee(uint256 newFee) public onlyOwner {
         require(newFee < MAX_POOL_FEE, "fee is too big");
         uint256 oldFee = fee;

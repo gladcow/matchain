@@ -584,6 +584,7 @@ describe("StakingPool", function () {
                 await pool.connect(poolOwner).unstake(newAvailable);
 
                 const totalWithdrawn = await pool.totalWithdrawnSelfStake();
+
                 expect(totalWithdrawn).to.equal(firstWithdrawal + newAvailable);
             });
         });

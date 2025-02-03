@@ -12,10 +12,20 @@ contract PoolOwnership is ERC721 {
 
     event TokenURIUpdated(uint256 indexed tokenId, string newUri);
 
+    /**
+    * @dev owner is a pool factory contract
+    */
     constructor(address _owner) ERC721("PoolOwnership", "OWNNFT") {
         owner = _owner;
     }
 
+
+    /**
+    * @dev mint new token with pool address as tokenId
+    * to is token owner
+    * pool is pool contract address,  used as tokenId
+    * initialTokenURI is an URL to NFT metadata (JSON with standard name,  description,  image fields)
+    */
     function mintPoolNFT(address to, address pool, string memory initialTokenURI) external {
         require(msg.sender == owner, "Only owner can mint");
         uint256 tokenId = uint160(pool);
@@ -26,6 +36,9 @@ contract PoolOwnership is ERC721 {
         }
     }
 
+    /**
+    * @dev Updates an URL to NFT metadata for given token
+    */
     function setTokenURI(uint256 tokenId, string memory newUri) external {
         address tokenOwner = ownerOf(tokenId);
         require(

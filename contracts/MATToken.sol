@@ -25,6 +25,13 @@ contract MATToken is ERC20Upgradeable {
     // reserve some gap for the future upgrades
     uint256[25] private __reserved;
 
+    /**
+    * @dev
+    * _name - name of the token,
+    * _symbol - token symbol,
+    * _owner - contract owner address,
+    * _poolFactory - address of the pool factory contract,  only PollFactory can call some methods
+    */
     function initialize(
         string memory _name,
         string memory _symbol,
@@ -40,6 +47,9 @@ contract MATToken is ERC20Upgradeable {
         currentHalvingPeriod = 0;
     }
 
+    /**
+    * @dev Returns current reward according to halving schedule
+    */
     function getCurrentBlockReward() public view returns (uint256) {
         if (totalEmitted >= MAX_SUPPLY) return 0;
         uint256 baseReward = REWARD_PER_THREE_BLOCKS / 3;
@@ -48,10 +58,17 @@ contract MATToken is ERC20Upgradeable {
         return reward > remainingSupply ? remainingSupply : reward;
     }
 
+    /**
+    * @dev Returns halving period
+    */
     function getHalvingPeriod(uint256 blockNumber) public pure returns (uint256) {
         return blockNumber / BLOCKS_PER_HALVING;
     }
 
+    /**
+    * @dev Calculates how many token generated since the previous call and distributes
+    * this tokens among active pools. If no active pools at the moment no tokens will be generated.
+    */
     function rewardDistribution() external {
         uint256 blocksPassed = block.number - _lastRewardDistributionBlock;
         require(blocksPassed > 0, "No blocks passed since last distribution");
@@ -109,6 +126,10 @@ contract MATToken is ERC20Upgradeable {
         _lastRewardDistributionBlock = block.number;
     }
 
+    /**
+    * @dev Adds new pool to the pools list and transfers selfstake from payer to the new pool.
+    ^ Can be called only by pool factory contract.
+    */
     function registerNewPool(address pool, address payer) public {
         require(msg.sender == poolFactory, "Only pool factory");
         _transfer(payer, pool, MIN_POOL_SELFSTAKE);

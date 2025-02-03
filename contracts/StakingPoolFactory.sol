@@ -22,6 +22,10 @@ contract StakingPoolFactory is Initializable {
         upgradeableBeacon = beaconAddress;
     }
 
+    /**
+    * @dev can be called by anyone who has required token amount
+    * Creates a new pool and sets its owner,  metadata ans selfstake vesting schedule
+    */
     function mintPool(address poolOwner, string memory initialTokenURI,  uint256 lockPeriodInDays, uint256 vestingDurationInDays) external {
         require(token.balanceOf(msg.sender) >= MIN_POOL_SELFSTAKE, "insufficient token balance");
         require(lockPeriodInDays >= MIN_LOCK_PERIOD_DAYS, "Lock period must be at least 2 years");

@@ -1,3 +1,4 @@
+const { ethers, upgrades } = require("hardhat");
 const POOLFACTORY_ADDRESS = process.env.POOLFACTORY_ADDRESS;
 
 async function updatePoolFactory(): Promise<void> {
