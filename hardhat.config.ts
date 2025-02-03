@@ -8,13 +8,8 @@ dotenv.config();
 // If not set, it uses ours Alchemy's default API key.
 // You can get your own at https://dashboard.alchemyapi.io
 const providerApiKey = process.env.ALCHEMY_API_KEY || "oKxs-03sij-U_N0iOlrSsZFr29-IqbuF";
-// If not set, it uses the hardhat account 0 private key.
-// const deployerPrivateKey =
-//     process.env.DEPLOYER_PRIVATE_KEY ?? "0xac0974bec39a17e36ba4a6b4d238ff944bacb478cbed5efcae784d7bf4f2ff80";
 
-if (!process.env.INFURA_API_KEY) {
-  throw new Error("Please set your INFURA_API_KEY in a .env file");
-}
+const holeskyApiKey = process.env.API_KEY || "https://ethereum-holesky-rpc.publicnode.com";
 
 if (!process.env.DEPLOYER_PRIVATE_KEY) {
     throw new Error("Please set your PRIVATE_KEY in a .env file");
@@ -38,7 +33,7 @@ const config: HardhatUserConfig = {
             accounts: [deployerPrivateKey],
         },
         holesky: {
-            url: process.env.INFURA_API_KEY,
+            url: holeskyApiKey,
             accounts: [process.env.DEPLOYER_PRIVATE_KEY],
             chainId: 17000
         },
