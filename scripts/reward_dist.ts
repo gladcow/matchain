@@ -3,8 +3,8 @@ import { MATToken, StakingPool } from "../typechain-types";
 import { ContractTransactionReceipt } from "ethers";
 
 const CONTRACTS = {
-    token: "0x2C9a233737aDcDBe3B738674BFd6ee02D5dcfb15",
-    pool: "0x34971e57fD5B149913b5BB3EEAB94edf84d0D001"
+    token: "0xfcE3aF8402faa8E535a2Ae31C8696D5EB8FB28CC",
+    pool: "0xD42EB945A98Bd5bf5d6B95EB019eCc412Cd4b2C1"
 };
 
 const STAKER_ADDRESS = "0xfe8FD71D3e33B480930090b97DaDabd3935D836E";
