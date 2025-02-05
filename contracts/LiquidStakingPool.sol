@@ -1,0 +1,275 @@
+// SPDX-License-Identifier: UNLICENSED
+pragma solidity ^0.8.10;
+
+import "@openzeppelin/contracts-upgradeable/token/ERC20/ERC20Upgradeable.sol";
+import "@openzeppelin/contracts-upgradeable/access/OwnableUpgradeable.sol";
+import "@openzeppelin/contracts-upgradeable/utils/ReentrancyGuardUpgradeable.sol";
+import "./StakingPool.sol";
+import "./MATToken.sol";
+
+contract LiquidStakingPool is
+    Initializable,
+    ERC20Upgradeable,
+    OwnableUpgradeable,
+    ReentrancyGuardUpgradeable
+{
+    MATToken public matToken;
+    StakingPool public stakingPool;
+
+    // Total amount of MAT tokens currently staked in the delegated pool
+    uint256 public totalStakedMAT;
+
+    // Default duration for unbonding period
+    uint256 public constant UNBONDING_PERIOD = 1000;
+
+    // Structure to track pending unstake requests
+    struct UnstakeRequest {
+        uint256 stMATAmount; // Amount of stMAT being unstaked
+        uint256 matAtRequest; // Calculated MAT amount at request time
+        uint256 requestBlock; // Block number when request was made
+    }
+
+    // Mapping from address to their unstake requests
+    mapping(address => UnstakeRequest[]) public unstakeRequests;
+
+    // Migrating to a new pool for Liquid Staking
+    struct PendingMigration {
+        address newPool;
+        uint256 amount;
+        uint256 unstakeBlock;
+    }
+    PendingMigration public pendingMigration;
+
+    // Events
+    event Staked(address indexed user, uint256 matAmount, uint256 stMATAmount);
+    event UnstakeRequested(
+        address indexed user,
+        uint256 stMATAmount,
+        uint256 estimatedMATAmount
+    );
+    event Unstaked(
+        address indexed user,
+        uint256 stMATAmount,
+        uint256 matAmount
+    );
+    event PoolChanged(address indexed oldPool, address indexed newPool);
+    event MigrationStarted(
+        address indexed oldPool,
+        address indexed newPool,
+        uint256 amount
+    );
+    event MigrationCompleted(address indexed newPool, uint256 amount);
+
+    // Errors
+    error InsufficientAmount();
+    error NoUnstakeRequests();
+    error UnbondingNotComplete();
+    error InvalidPool();
+    error InvalidAddress();
+    error NoMigrationPending();
+    error StakingPaused();
+
+    /**
+     * @notice Initializes the liquid staking pool contract
+     * @param _matToken Address of the MAT token contract
+     * @param _stakingPool Address of the initial staking pool
+     * @param _owner Address of the owner
+     */
+    function initialize(
+        address _matToken,
+        address _stakingPool,
+        address _owner
+    ) external initializer {
+        if (
+            _matToken == address(0) ||
+            _stakingPool == address(0) ||
+            _owner == address(0)
+        ) revert InvalidAddress();
+
+        __ERC20_init("Staked MAT", "stMAT");
+        __Ownable_init(_owner);
+        __ReentrancyGuard_init();
+
+        matToken = MATToken(_matToken);
+        stakingPool = StakingPool(_stakingPool);
+
+        // Approve max MAT for the staking pool
+        matToken.approve(_stakingPool, type(uint256).max);
+    }
+
+    /**
+     * @notice Returns the current exchange rate between stMAT and MAT
+     * @return Rate where 1e18 = 1:1
+     */
+    function exchangeRate() public view returns (uint256) {
+        if (totalSupply() == 0) return 1e18; // Initial 1:1 ratio
+        uint256 totalMATBalance = getTotalMATBalance();
+        return (totalMATBalance * 1e18) / totalSupply();
+    }
+
+    /**
+     * @notice Get total MAT balance including staked amounts and pending rewards
+     * @return Total MAT value
+     */
+    function getTotalMATBalance() public view returns (uint256) {
+        if (address(stakingPool) == address(0)) return 0;
+
+        // currentStake returns current stake + any pending rewards
+        uint256 currentStake = stakingPool.currentStake(address(this));
+        return currentStake;
+    }
+
+    /**
+     * @notice Stakes MAT and returns stMAT based on the current exchange rate
+     * @param amount Amount of MAT to stake
+     */
+    function stake(uint256 amount) external nonReentrant {
+        if (pendingMigration.amount > 0) revert StakingPaused();
+        if (amount == 0) revert InsufficientAmount();
+        uint256 stMATAmount = (amount * 1e18) / exchangeRate();
+        require(
+            matToken.transferFrom(msg.sender, address(this), amount),
+            "MAT transfer failed"
+        );
+        stakingPool.stake(amount);
+        totalStakedMAT += amount;
+        _mint(msg.sender, stMATAmount);
+
+        emit Staked(msg.sender, amount, stMATAmount);
+    }
+
+    /**
+     * @notice Initiates unstaking process by burning stMAT
+     * @param stMATAmount Amount of stMAT to unstake
+     */
+    function requestUnstake(uint256 stMATAmount) external nonReentrant {
+        if (stMATAmount == 0) revert InsufficientAmount();
+        if (stMATAmount > balanceOf(msg.sender)) revert InsufficientAmount();
+        // MAT amount at request time
+        uint256 matAmount = (stMATAmount * exchangeRate()) / 1e18;
+        unstakeRequests[msg.sender].push(
+            UnstakeRequest({
+                stMATAmount: stMATAmount,
+                matAtRequest: matAmount,
+                requestBlock: block.number
+            })
+        );
+        _burn(msg.sender, stMATAmount);
+
+        // initiates the unbonding in staking pool
+        stakingPool.unstake(matAmount);
+        totalStakedMAT -= matAmount;
+
+        emit UnstakeRequested(msg.sender, stMATAmount, matAmount);
+    }
+
+    /**
+     * @notice Claims unstaked MAT after both LSP and StakingPool unbonding periods are satisfied
+     * @dev Processes all eligible unstake requests and transfers MAT to user
+     */
+    function claimUnstake() external nonReentrant {
+        UnstakeRequest[] storage requests = unstakeRequests[msg.sender];
+        if (requests.length == 0) revert NoUnstakeRequests();
+
+        uint256 totalMATToTransfer = 0;
+        uint256 completedRequests = 0;
+
+        // claim any available unstakes from the staking pool first
+        uint256 initialBalance = matToken.balanceOf(address(this));
+        stakingPool.claimUnstakes();
+        uint256 newBalance = matToken.balanceOf(address(this));
+        require(
+            newBalance >= initialBalance,
+            "Failed to receive unstaked tokens"
+        );
+
+        // stakingPool's unbonding period
+        uint256 poolUnbondingPeriod = stakingPool.UNBONDING_PERIOD();
+
+        // process all requests
+        for (uint256 i = 0; i < requests.length; i++) {
+            UnstakeRequest memory request = requests[i];
+            uint256 blocksSinceRequest = block.number - request.requestBlock;
+
+            // check if both unbonding periods are satisfied
+            bool lspUnbondingComplete = blocksSinceRequest >= UNBONDING_PERIOD;
+            bool poolUnbondingComplete = blocksSinceRequest >=
+                poolUnbondingPeriod;
+
+            if (lspUnbondingComplete && poolUnbondingComplete) {
+                totalMATToTransfer += request.matAtRequest;
+                completedRequests++;
+            } else {
+                break;
+            }
+        }
+
+        if (totalMATToTransfer == 0) revert UnbondingNotComplete();
+
+        for (uint256 i = 0; i < requests.length - completedRequests; i++) {
+            requests[i] = requests[i + completedRequests];
+        }
+        for (uint256 i = 0; i < completedRequests; i++) {
+            requests.pop();
+        }
+
+        require(
+            matToken.transfer(msg.sender, totalMATToTransfer),
+            "MAT transfer failed"
+        );
+    }
+
+    /**
+     * @notice Changes the staking pool (owner only)
+     * @param newPool Address of the new staking pool
+     */
+    function changeStakingPool(address newPool) external onlyOwner {
+        if (newPool == address(0)) revert InvalidPool();
+        address oldPool = address(stakingPool);
+        uint256 currentStake = stakingPool.currentStake(address(this));
+        if (currentStake > 0) {
+            stakingPool.unstake(currentStake);
+            pendingMigration = PendingMigration({
+                newPool: newPool,
+                amount: currentStake,
+                unstakeBlock: block.number
+            });
+            emit MigrationStarted(oldPool, newPool, currentStake);
+        } else {
+            stakingPool = StakingPool(newPool);
+            matToken.approve(newPool, type(uint256).max);
+            emit PoolChanged(oldPool, newPool);
+        }
+    }
+
+    function completeMigration() external onlyOwner {
+        if (pendingMigration.amount == 0) revert NoMigrationPending();
+        if (
+            block.number <
+            pendingMigration.unstakeBlock + stakingPool.UNBONDING_PERIOD()
+        ) revert UnbondingNotComplete();
+        stakingPool.claimUnstakes();
+
+        stakingPool = StakingPool(pendingMigration.newPool);
+        matToken.approve(pendingMigration.newPool, type(uint256).max);
+
+        stakingPool.stake(pendingMigration.amount);
+        totalStakedMAT += pendingMigration.amount;
+
+        emit MigrationCompleted(
+            pendingMigration.newPool,
+            pendingMigration.amount
+        );
+        delete pendingMigration;
+    }
+
+    /**
+     * @notice Returns all pending unstake requests for an account
+     * @param account Address to check
+     */
+    function getPendingUnstakes(
+        address account
+    ) external view returns (UnstakeRequest[] memory) {
+        return unstakeRequests[account];
+    }
+}
