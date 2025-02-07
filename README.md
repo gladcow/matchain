@@ -29,6 +29,10 @@ added to user stake. Unstakes can be claimed after unbonding period in 7 days.
 This contract implements the NFT functionality for pool ownership and also holds the URL containing 
 pool-specific metadata.
 
+### Liquid Staking Pool Contract
+This contract enables liquid staking functionality for MAT tokens. Users can stake their MAT and receive stMAT (Staked MAT) tokens in return. The exchange rate between MAT and stMAT increases as rewards accumulate, making stMAT a non-rebasing token.
+All staked MAT tokens are delegated to only one designated staking pool. Users can unstake by burning their stMAT tokens, with a unbonding period before receiving their MAT tokens back. The contract also supports migration between different staking pools if needed.
+
 ## Build and tests 
 
 ```shell
