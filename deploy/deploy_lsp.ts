@@ -20,14 +20,13 @@ async function main() {
     const poolVerified = await verifyStakingPool(stakingPoolAddress);
 
     if (!matVerified || !poolVerified) {
-        console.error("\n💡 Make sure to:");
+        console.error("\nMake sure to:");
         console.error("   1. Use a network with deployed MAT and Staking Pool contracts");
         console.error("   2. For local testing, use test files instead");
         console.error("   3. Verify the contract addresses are correct");
         process.exit(1);
     }
-
-    console.log("✅ Contracts verified successfully");
+    console.log("Contracts verified successfully");
 
     // deploy LSP with proxy
     console.log("\nDeploying LSP...");
@@ -66,7 +65,7 @@ async function verifyMATToken(address: string) {
         await token.getFunction("symbol").staticCall();
         return true;
     } catch (error) {
-        console.error(`\n❌ Error accessing MATToken at ${address}:`);
+        console.error(`\nError accessing MATToken at ${address}:`);
         if (error instanceof Error) {
             console.error(`   ${error.message}`);
         } else {
@@ -86,7 +85,7 @@ async function verifyStakingPool(address: string) {
         await pool.getFunction("active").staticCall();
         return true;
     } catch (error) {
-        console.error(`\n❌ Error accessing StakingPool at ${address}:`);
+        console.error(`\nError accessing StakingPool at ${address}:`);
         if (error instanceof Error) {
             console.error(`   ${error.message}`);
         } else {
