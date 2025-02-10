@@ -2,6 +2,7 @@ import { HardhatUserConfig } from "hardhat/config";
 import "@nomicfoundation/hardhat-toolbox";
 import "@openzeppelin/hardhat-upgrades";
 import * as dotenv from "dotenv";
+require('hardhat-abi-exporter');
 
 dotenv.config();
 
@@ -37,6 +38,13 @@ const config: HardhatUserConfig = {
             accounts: [process.env.DEPLOYER_PRIVATE_KEY],
             chainId: 17000
         },
+    },
+    abiExporter: {
+        path: './data/abi',
+        runOnCompile: true,
+        clear: true,
+        spacing: 2,
+        format: "json",
     }
 };
 
