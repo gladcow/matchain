@@ -17,7 +17,7 @@ contract StakingPool is Initializable, OwnableUpgradeable {
     uint256 public constant DEFAULT_POOL_FEE = 1000; // 10%
     uint256 public constant MAX_POOL_FEE = 2000; //20%
 
-    uint256 public constant BLOCK_TIME = 3; // 3 seconds per block for BNB Chain
+    uint256 public constant BLOCK_TIME = 1; // 1 second per block for Match Chain
     uint256 public constant BLOCKS_PER_DAY = 86400 / BLOCK_TIME;
 
     PoolOwnership public ownershipNFT;

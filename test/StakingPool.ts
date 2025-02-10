@@ -11,7 +11,7 @@ describe("StakingPool", function () {
     // Constants for vesting and lockup periods
     const MIN_LOCK_PERIOD_DAYS = 730;    // 2 years
     const MIN_VESTING_PERIOD_DAYS = 1095; // 3 years
-    const BLOCKS_PER_DAY = 28800;        // 86400 / 3 for BNB Chain
+    const BLOCKS_PER_DAY = 86400;  // 86400 / 1 for Matchain
 
     async function deployFixture() {
         const [owner, poolOwner, delegator1, delegator2] = await hre.ethers.getSigners();
