@@ -220,6 +220,10 @@ contract StakingPool is Initializable, OwnableUpgradeable {
         return totalStakedAmount;
     }
 
+    function stakers() public view returns (uint256) {
+        return stakeholders.lenght();
+    }
+
     /**
     * @dev pool is active (aka receives rewards) only if its selfstake is greater than MIN_POOL_SELFSTAKE
     */
