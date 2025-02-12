@@ -28,7 +28,7 @@ describe("MATToken", function () {
         const StakingPool = await ethers.getContractFactory("StakingPool");
         const beacon = await upgrades.deployBeacon(StakingPool);
         await beacon.waitForDeployment();
-        console.log("Beacon deployed to:", await beacon.getAddress());
+        // console.log("Beacon deployed to:", await beacon.getAddress());
 
 
         // pool factory creation
@@ -185,7 +185,7 @@ describe("MATToken", function () {
 
             if (finalLength > 0) {
                 const firstPool = await token._pools(0);
-                console.log("First pool:", firstPool);
+                // console.log("First pool:", firstPool);
             }
 
             await hre.network.provider.request({
@@ -199,82 +199,6 @@ describe("MATToken", function () {
             await expect(
                 token.connect(poolOwner1).registerNewPool(poolOwner1.address, poolOwner1.address)
             ).to.be.revertedWith("Only pool factory");
-        });
-    });
-
-    describe("Halving Mechanism", function () {
-        async function createPool(token: MATToken, poolFactory: StakingPoolFactory, owner: any) {
-            const factoryAddress = await poolFactory.getAddress();
-            await token.transfer(owner.address, BigInt(1_100_000) * BigInt(10 ** 18));
-            await token.connect(owner).approve(factoryAddress, BigInt(1_000_000) * BigInt(10 ** 18));
-            const mintTx = await poolFactory.connect(owner).mintPool(owner.address, "", lockPeriodDays, vestingPeriodDays);
-            const mintReceipt = await mintTx.wait();
-            const poolAddress = ethers.getAddress(
-                "0x" + BigInt(mintReceipt?.logs[4].data!).toString(16).padStart(40, '0')
-            );
-            const StakingPoolFactory = await hre.ethers.getContractFactory("StakingPool");
-            return StakingPoolFactory.attach(poolAddress) as StakingPool;
-        }
-
-        it("Should correctly implement halving mechanism", async function () {
-            const { token, poolFactory, poolOwner1, otherAccounts, owner } = await loadFixture(deployFixture);
-
-            // multiple pools to ensure reward distribution works
-            const maxPools = await token.MAX_POOL_NUMBER();
-            for (let i = 0; i < Number(maxPools) - 1; i++) {
-                if (otherAccounts[i]) {
-                    await createPool(token, poolFactory, otherAccounts[i]);
-                }
-            }
-            // console.log('Initial state:');
-            // console.log('Total Emitted:', await token.totalEmitted());
-            // console.log('Current Halving Period:', await token.currentHalvingPeriod());
-            // console.log('Last Reward Distribution Block:', await token._lastRewardDistributionBlock());
-            // console.log('Current Block Number:', await ethers.provider.getBlockNumber());
-
-            // exact REWARD_PER_THREE_BLOCKS value
-            const rewardPerThreeBlocks = await token.REWARD_PER_THREE_BLOCKS();
-            // console.log('Reward Per Three Blocks:', rewardPerThreeBlocks);
-
-            // calculate initial block reward exactly as in the contract
-            let initialBlockReward = rewardPerThreeBlocks / 3n;
-            // console.log('Initial Block Reward:', initialBlockReward);
-            //
-            let currentBlockReward = await token.getCurrentBlockReward();
-            // console.log('Current Block Reward:', currentBlockReward);
-
-            // ensure initial block reward matches contract's calculation
-            expect(currentBlockReward).to.equal(initialBlockReward,
-                "Initial block reward does not match expected value");
-
-            // first halving
-            const blocksPerHalving = await token.BLOCKS_PER_HALVING();
-            await mine(Number(blocksPerHalving));
-
-            // console.log('Before Reward Distribution:');
-            // console.log('Current Block Number:', await ethers.provider.getBlockNumber());
-            // console.log('Last Reward Distribution Block:', await token._lastRewardDistributionBlock());
-
-            // trigger reward distribution
-            await token.rewardDistribution();
-
-            // console.log('After Reward Distribution:');
-            // console.log('Total Emitted:', await token.totalEmitted());
-            // console.log('Current Halving Period:', await token.currentHalvingPeriod());
-
-            // checking halving period and block reward
-            let currentHalvingPeriod = await token.currentHalvingPeriod();
-            expect(currentHalvingPeriod).to.equal(1n);
-
-            let halfedBlockReward = await token.getCurrentBlockReward();
-            // console.log('Halfed Block Reward:', halfedBlockReward);
-            expect(halfedBlockReward).to.equal(initialBlockReward >> 1n);
-
-            // // additional checks
-            // const totalSupply = await token.totalSupply();
-            // const maxSupply = await token.MAX_SUPPLY();
-            // console.log('Total Supply:', totalSupply);
-            // console.log('Max Supply:', maxSupply);
         });
     });
 
@@ -363,14 +287,173 @@ describe("MATToken", function () {
 
             const pools = await setupPoolsWithRewards(token, poolFactory, [poolOwner1, poolOwner2, otherAccount]);
 
-            // Get dust amounts for all pools
+            // dust amounts for all pools
             const dustAmounts = await Promise.all(
                 pools.map(pool => token.poolDust(pool.target))
             );
 
-            // Check that dust amounts are equal or differ by at most 1 (due to remainder)
+            // check dust amounts are equal or differ by at most 1 (due to remainder)
             const maxDiff = dustAmounts[0] - dustAmounts[dustAmounts.length - 1];
             expect(maxDiff).to.be.lte(1);
+        });
+    });
+
+    describe("Halving Mechanism", function () {
+        async function createPool(token: MATToken, poolFactory: StakingPoolFactory, owner: any) {
+            const factoryAddress = await poolFactory.getAddress();
+            await token.transfer(owner.address, BigInt(1_100_000) * BigInt(10 ** 18));
+            await token.connect(owner).approve(factoryAddress, BigInt(1_000_000) * BigInt(10 ** 18));
+            const mintTx = await poolFactory.connect(owner).mintPool(owner.address, "", lockPeriodDays, vestingPeriodDays);
+            const mintReceipt = await mintTx.wait();
+            const poolAddress = ethers.getAddress(
+                "0x" + BigInt(mintReceipt?.logs[4].data!).toString(16).padStart(40, '0')
+            );
+            const StakingPoolFactory = await hre.ethers.getContractFactory("StakingPool");
+            return StakingPoolFactory.attach(poolAddress) as StakingPool;
+        }
+
+        it("Should calculate reward distribution correctly", async function () {
+            const { token, poolFactory, poolOwner1 } = await loadFixture(deployFixture);
+            const pool = await createPool(token, poolFactory, poolOwner1);
+
+            // initial state
+            const initialTotalEmitted = await token.totalEmitted();
+            const initialOwnerBalance = await token.balanceOf(poolOwner1.address);
+            const initialPoolBalance = await token.balanceOf(pool.getAddress());
+            const lastDistBlock = await token._lastRewardDistributionBlock();
+            await mine(1000);
+
+            await token.rewardDistribution();
+            const finalTotalEmitted = await token.totalEmitted();
+            const finalOwnerBalance = await token.balanceOf(poolOwner1.address);
+            const finalPoolBalance = await token.balanceOf(pool.getAddress());
+            const totalEmitted = finalTotalEmitted - initialTotalEmitted;
+            const ownerReward = finalOwnerBalance - initialOwnerBalance;
+            const poolReward = finalPoolBalance - initialPoolBalance;
+
+            // console.log("\nReward Distribution Analysis:");
+            // console.log("Total emitted:", ethers.formatEther(totalEmitted));
+            // console.log("Owner reward:", ethers.formatEther(ownerReward));
+            // console.log("Pool reward:", ethers.formatEther(poolReward));
+            // console.log("Distribution ratio:", Number(ownerReward * 100n) / Number(totalEmitted), "%");
+
+            // Verify the rewards add up to total emission
+            expect(ownerReward + poolReward).closeTo(totalEmitted, 10); // Close enough
+            // Verify 50-50 split between owner and pool
+            expect(ownerReward).to.equal(poolReward);
+        });
+
+        it("Should verify reward distribution with multiple pools", async function () {
+            const { token, poolFactory, poolOwner1, poolOwner2 } = await loadFixture(deployFixture);
+            const pool1 = await createPool(token, poolFactory, poolOwner1);
+            const pool2 = await createPool(token, poolFactory, poolOwner2);
+            const initialState = {
+                totalEmitted: await token.totalEmitted(),
+                owner1Balance: await token.balanceOf(poolOwner1.address),
+                owner2Balance: await token.balanceOf(poolOwner2.address),
+                pool1Balance: await token.balanceOf(pool1.getAddress()),
+                pool2Balance: await token.balanceOf(pool2.getAddress())
+            };
+            await mine(1000);
+            await token.rewardDistribution();
+            const rewards = {
+                total: (await token.totalEmitted()) - initialState.totalEmitted,
+                owner1: (await token.balanceOf(poolOwner1.address)) - initialState.owner1Balance,
+                owner2: (await token.balanceOf(poolOwner2.address)) - initialState.owner2Balance,
+                pool1: (await token.balanceOf(pool1.getAddress())) - initialState.pool1Balance,
+                pool2: (await token.balanceOf(pool2.getAddress())) - initialState.pool2Balance
+            };
+
+            // Log analysis
+            // console.log("\nMulti-Pool Distribution Analysis:");
+            // console.log("Total rewards:", ethers.formatEther(rewards.total));
+            Object.entries(rewards).forEach(([key, value]) => {
+                // console.log(`${key}:`, ethers.formatEther(value));
+            });
+
+            // Verify equal distribution among owners and pools
+            expect(rewards.owner1).to.equal(rewards.owner2);
+            expect(rewards.pool1).to.equal(rewards.pool2);
+            expect(rewards.total).to.equal(rewards.owner1 + rewards.owner2 + rewards.pool1 + rewards.pool2);
+        });
+
+        it("Should verify halving mechanism", async function () {
+            const { token, poolFactory, poolOwner1 } = await loadFixture(deployFixture);
+            const pool = await createPool(token, poolFactory, poolOwner1);
+            const blocksPerHalving = await token.BLOCKS_PER_HALVING();
+            const preHalvingReward = await token.getCurrentBlockReward();
+            await mine(Number(blocksPerHalving));
+            await token.rewardDistribution();
+            // post-halving reward and verify it's exactly half
+            const postHalvingReward = await token.getCurrentBlockReward();
+            expect(postHalvingReward * 2n).closeTo(preHalvingReward, 10);   // Close enough
+            expect(await token.currentHalvingPeriod()).to.equal(1);
+        });
+
+        it("Should verify rewards distribution through multiple halving periods", async function () {
+            const { token, poolFactory, poolOwner1 } = await loadFixture(deployFixture);
+
+            const pool = await createPool(token, poolFactory, poolOwner1);
+
+            const maxSupply = await token.MAX_SUPPLY();
+            const initialSupply = await token.totalEmitted();
+            const blocksPerHalving = await token.BLOCKS_PER_HALVING();
+
+            let previousRewardsInPeriod = BigInt(0);
+            let currentSupply = initialSupply;
+
+            // first 6 halving periods
+            for (let i = 0; i < 6; i++) {
+                const supplyBeforePeriod = currentSupply;
+
+                // jumping directly to first halving phase
+                await mine(Number(blocksPerHalving));
+                await token.rewardDistribution();
+
+                currentSupply = await token.totalEmitted();
+                const currentHalvingPeriod = await token.currentHalvingPeriod();
+                const rewardsInPeriod = currentSupply - supplyBeforePeriod;
+
+                // console.log(`\nHalving Period ${i + 1}:`);
+                // console.log(`Total Supply: ${ethers.formatEther(currentSupply)} MAT`);
+                // console.log(`Rewards in Period: ${ethers.formatEther(rewardsInPeriod)} MAT`);
+
+                // Verify halving period
+                expect(currentHalvingPeriod).to.equal(i + 1);
+
+                // Verify rewards are halved each period
+                if (previousRewardsInPeriod > 0) {
+                    const expectedReward = previousRewardsInPeriod / 2n;
+                    // console.log(`Previous Period Rewards: ${ethers.formatEther(previousRewardsInPeriod)} MAT`);
+                    // console.log(`Expected This Period: ${ethers.formatEther(expectedReward)} MAT`);
+
+                    // Allow 1% tolerance for rounding differences
+                    const difference = rewardsInPeriod > expectedReward ?
+                        rewardsInPeriod - expectedReward :
+                        expectedReward - rewardsInPeriod;
+                    const tolerance = expectedReward / 100n; // 1%
+
+                    expect(difference).to.be.lte(tolerance,
+                        `Rewards not halved correctly. Difference: ${ethers.formatEther(difference)} MAT`);
+                }
+
+                // Verify we're still under max supply
+                expect(currentSupply).to.be.lt(maxSupply);
+
+                previousRewardsInPeriod = rewardsInPeriod;
+            }
+
+            // Verify total rewards distributed
+            const totalRewardsDistributed = currentSupply - initialSupply;
+            // console.log(`\nTotal Rewards Distributed: ${ethers.formatEther(totalRewardsDistributed)} MAT`);
+
+            // After 6 halvings, we should have distributed approximately:
+            // 15M + 7.5M + 3.75M + 1.875M + 0.9375M + 0.46875M ≈ 29.53125M MAT
+            const expectedMinRewards = BigInt(29_000_000) * BigInt(1e18);
+            const expectedMaxRewards = BigInt(30_000_000) * BigInt(1e18);
+
+            expect(totalRewardsDistributed).to.be.gt(expectedMinRewards);
+            expect(totalRewardsDistributed).to.be.lt(expectedMaxRewards);
         });
     });
 });

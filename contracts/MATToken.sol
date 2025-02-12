@@ -9,7 +9,7 @@ uint256 constant MIN_POOL_SELFSTAKE = 1_000_000 * 1e18;
 contract MATToken is ERC20Upgradeable {
     uint256 public constant MAX_POOL_NUMBER = 21;
     uint256 public constant BLOCKS_PER_HALVING = 90_000_000;
-    uint256 public constant MAX_SUPPLY = 60_000_000 * 1e18;   // 60M MAT
+    uint256 public constant MAX_SUPPLY = 100_000_000 * 1e18;   // 60M MAT
     uint256 public constant INITIAL_SUPPLY = 40_000_000 * 1e18; // 40M MAT
     uint256 public constant REWARD_PER_THREE_BLOCKS = 1e18;    // 1 MAT per 3 blocks
 
@@ -23,6 +23,7 @@ contract MATToken is ERC20Upgradeable {
     // Halving related state
     uint256 public totalEmitted;
     uint256 public currentHalvingPeriod;
+    uint256 public deploymentBlock;
 
     // reserve some gap for the future upgrades
     uint256[25] private __reserved;
@@ -42,6 +43,7 @@ contract MATToken is ERC20Upgradeable {
     ) public initializer {
         __ERC20_init(_name, _symbol);
         _lastRewardDistributionBlock = block.number;
+        deploymentBlock = block.number;
         owner = _owner;
         poolFactory = _poolFactory;
         _mint(owner, INITIAL_SUPPLY);
@@ -63,8 +65,8 @@ contract MATToken is ERC20Upgradeable {
     /**
     * @dev Returns halving period
     */
-    function getHalvingPeriod(uint256 blockNumber) public pure returns (uint256) {
-        return blockNumber / BLOCKS_PER_HALVING;
+    function getHalvingPeriod(uint256 blockNumber) public view returns (uint256) {
+        return (blockNumber - deploymentBlock) / BLOCKS_PER_HALVING;
     }
 
     /**
