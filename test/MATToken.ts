@@ -235,7 +235,7 @@ describe("MATToken", function () {
             // exact REWARD_PER_THREE_BLOCKS value
             const rewardPerThreeBlocks = await token.REWARD_PER_THREE_BLOCKS();
             // console.log('Reward Per Three Blocks:', rewardPerThreeBlocks);
-            
+
             // calculate initial block reward exactly as in the contract
             let initialBlockReward = rewardPerThreeBlocks / 3n;
             // console.log('Initial Block Reward:', initialBlockReward);
@@ -278,4 +278,99 @@ describe("MATToken", function () {
         });
     });
 
+    describe("Dust Collection", function () {
+        async function setupPoolsWithRewards(token: MATToken, poolFactory: StakingPoolFactory, accounts: any[]) {
+            const pools = [];
+            for (let i = 0; i < 3; i++) {
+                const factoryAddress = await poolFactory.getAddress();
+                await token.transfer(accounts[i].address, BigInt(1_100_000) * BigInt(10 ** 18));
+                await token.connect(accounts[i]).approve(factoryAddress, BigInt(1_000_000) * BigInt(10 ** 18));
+                const mintTx = await poolFactory.connect(accounts[i]).mintPool(accounts[i].address, "", lockPeriodDays, vestingPeriodDays);
+                const mintReceipt = await mintTx.wait();
+                const poolAddress = ethers.getAddress(
+                    "0x" + BigInt(mintReceipt?.logs[4].data!).toString(16).padStart(40, '0')
+                );
+                const pool = await ethers.getContractAt("StakingPool", poolAddress) as StakingPool;
+                pools.push(pool);
+            }
+
+            await mine(1000);
+
+            // reward distribution to generate dust
+            await token.rewardDistribution();
+
+            return pools;
+        }
+
+        it("Should accumulate and distribute dust from integer division", async function () {
+            const { token, poolFactory, poolOwner1, poolOwner2, otherAccount } = await loadFixture(deployFixture);
+
+            const pools = await setupPoolsWithRewards(token, poolFactory, [poolOwner1, poolOwner2, otherAccount]);
+
+            const dustAmounts = [];
+            let totalDust = BigInt(0);
+
+            for (let i = 0; i < pools.length; i++) {
+                const dust = await token.poolDust(pools[i].target);
+                dustAmounts.push(dust);
+                totalDust += dust;
+                // console.log(`Pool ${i + 1} Dust:`, ethers.formatEther(dust), "MAT");
+                // Verify dust exists
+                expect(dust).to.be.gt(0);
+            }
+
+            // Verify dust is distributed equally
+            expect(dustAmounts[0]).to.equal(dustAmounts[1]);
+            expect(dustAmounts[1]).to.equal(dustAmounts[2]);
+
+            // console.log("Total Dust:", ethers.formatEther(totalDust), "MAT");
+        });
+
+        it("Should allow pool owners to collect dust", async function () {
+            const { token, poolFactory, poolOwner1, poolOwner2, otherAccount } = await loadFixture(deployFixture);
+
+            const pools = await setupPoolsWithRewards(token, poolFactory, [poolOwner1, poolOwner2, otherAccount]);
+
+            const initialBalance = await token.balanceOf(poolOwner1.address);
+            const dustAmount = await token.poolDust(pools[0].target);
+
+            await token.connect(poolOwner1).collectDust(pools[0].target);
+
+            const finalBalance = await token.balanceOf(poolOwner1.address);
+            expect(finalBalance).to.equal(initialBalance + dustAmount);
+            expect(await token.poolDust(pools[0].target)).to.equal(0);
+        });
+
+        it("Should only allow pool owner to collect dust", async function () {
+            const { token, poolFactory, poolOwner1, poolOwner2, otherAccount } = await loadFixture(deployFixture);
+            const pools = await setupPoolsWithRewards(token, poolFactory, [poolOwner1, poolOwner2, otherAccount]);
+            await expect(
+                token.connect(otherAccount).collectDust(pools[0].target)
+            ).to.be.revertedWith("Only pool owner");
+        });
+
+        it("Should revert when collecting zero dust", async function () {
+            const { token, poolFactory, poolOwner1, poolOwner2, otherAccount } = await loadFixture(deployFixture);
+            const pools = await setupPoolsWithRewards(token, poolFactory, [poolOwner1, poolOwner2, otherAccount]);
+            await token.connect(poolOwner1).collectDust(pools[0].target);
+            await expect(
+                token.connect(poolOwner1).collectDust(pools[0].target)
+            ).to.be.revertedWith("No dust");
+        });
+
+        it("Should distribute dust evenly among pools", async function () {
+            const { token, poolFactory, poolOwner1, poolOwner2, otherAccount } = await loadFixture(deployFixture);
+
+            const pools = await setupPoolsWithRewards(token, poolFactory, [poolOwner1, poolOwner2, otherAccount]);
+
+            // Get dust amounts for all pools
+            const dustAmounts = await Promise.all(
+                pools.map(pool => token.poolDust(pool.target))
+            );
+
+            // Check that dust amounts are equal or differ by at most 1 (due to remainder)
+            const maxDiff = dustAmounts[0] - dustAmounts[dustAmounts.length - 1];
+            expect(maxDiff).to.be.lte(1);
+        });
+    });
 });

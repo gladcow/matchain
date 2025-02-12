@@ -15,6 +15,8 @@ contract MATToken is ERC20Upgradeable {
 
     address[] public _pools;
     uint256 public _lastRewardDistributionBlock;
+    mapping(address => uint256) public poolDust;
+
     address public owner;
     address public poolFactory;
     
@@ -110,20 +112,43 @@ contract MATToken is ERC20Upgradeable {
 
         totalEmitted += rewardAmount;
 
+        // Track total distributed amount
+        uint256 totalDistributed;
         for (uint256 i = 0; i < poolIndex; i++) {
             StakingPool pool = activePools[i];
             // distribute owner reward
             address poolOwner = pool.owner();
-            uint256 amount = rewardAmount / (poolIndex * 2);
-            _mint(poolOwner, amount);
+            uint256 ownerAmount = rewardAmount / (poolIndex * 2);
+            _mint(poolOwner, ownerAmount);
             
             // distribute pool reward
-            amount = ((rewardAmount / 2) * pool.totalStake()) / totalStaked;
-            _mint(address(pool), amount);
-            pool.replenish(amount);
+            uint256 poolAmount = ((rewardAmount / 2) * pool.totalStake()) / totalStaked;
+            _mint(address(pool), poolAmount);
+            pool.replenish(poolAmount);
+
+            totalDistributed += ownerAmount + poolAmount;
         }
 
+        uint256 dustAmount = rewardAmount - totalDistributed;
+        if (dustAmount > 0) {
+            uint256 dustPerPool = dustAmount / poolIndex;
+            for (uint256 i = 0; i < poolIndex; i++) {
+                poolDust[address(activePools[i])] += dustPerPool;
+            }
+        }
         _lastRewardDistributionBlock = block.number;
+    }
+
+    /**
+    * @dev Allows pool owner to collect accumulated dust
+    */
+    function collectDust(address pool) external {
+        require(msg.sender == StakingPool(pool).owner(), "Only pool owner");
+        uint256 amount = poolDust[pool];
+        require(amount > 0, "No dust");
+        
+        delete poolDust[pool];
+        _mint(msg.sender, amount);        
     }
 
     /**
