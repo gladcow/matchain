@@ -13,7 +13,7 @@ uint256 constant MIN_VESTING_PERIOD_DAYS = 1095; // 3 years
 contract StakingPool is Initializable, OwnableUpgradeable {
     using EnumerableSet for EnumerableSet.AddressSet;
 
-    uint256 public constant UNBONDING_PERIOD = 1000;
+    uint256 public constant UNBONDING_PERIOD = 604800; // ~7 days
     uint256 public constant DEFAULT_POOL_FEE = 1000; // 10%
     uint256 public constant MAX_POOL_FEE = 2000; //20%
 

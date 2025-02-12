@@ -254,9 +254,7 @@ describe("StakingPool", function () {
             // Should not have received tokens yet
             expect(balanceBefore).to.equal(0);
 
-            for (let i = 0; i < 1001; i++) {
-                await hre.ethers.provider.send("evm_mine", []);
-            }
+            await mine(604800);
 
             // Now claim should work
             await pool.connect(delegator1).claimUnstakes();
