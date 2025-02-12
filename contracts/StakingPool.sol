@@ -13,7 +13,8 @@ uint256 constant MIN_VESTING_PERIOD_DAYS = 1095; // 3 years
 contract StakingPool is Initializable, OwnableUpgradeable {
     using EnumerableSet for EnumerableSet.AddressSet;
 
-    uint256 public constant UNBONDING_PERIOD = 604800; // ~7 days
+    uint256 public constant UNBONDING_PERIOD = 7 * 24 * 60 * 60;
+    uint256 public constant FEE_LOCK_PERIOD = 14 * 24 * 60 * 60;
     uint256 public constant DEFAULT_POOL_FEE = 1000; // 10%
     uint256 public constant MAX_POOL_FEE = 2000; //20%
 
@@ -35,6 +36,7 @@ contract StakingPool is Initializable, OwnableUpgradeable {
     uint256 public selfStake;
     uint256 public poolCreation;
     uint256 public fee;
+    uint256 public lastFeeChange; // block when last fee change was made
 
     // vesting tracking
     uint256 public initialSelfStakeAmount; // initial amount of self-stake
@@ -84,6 +86,7 @@ contract StakingPool is Initializable, OwnableUpgradeable {
         poolCreation = block.number;
         totalStakedAmount = _selfStake;
         fee = DEFAULT_POOL_FEE;
+        lastFeeChange = block.number;
         totalWithdrawnSelfStake = 0;
 
         initialLockPeriod = _lockPeriodInDays * BLOCKS_PER_DAY;
@@ -282,9 +285,11 @@ contract StakingPool is Initializable, OwnableUpgradeable {
      * @dev sets pool owner fee,  can be called only by pool owner
      */
     function setFee(uint256 newFee) public onlyOwner {
-        require(newFee < MAX_POOL_FEE, "fee is too big");
+        require(newFee <= MAX_POOL_FEE, "fee is too big");
+        require(lastFeeChange + FEE_LOCK_PERIOD <= block.number, "fee changed too often");
         uint256 oldFee = fee;
         fee = newFee;
+        lastFeeChange = block.number;
         emit FeeChanged(oldFee, fee);
     }
 }
