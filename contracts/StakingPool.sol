@@ -121,8 +121,8 @@ contract StakingPool is Initializable, OwnableUpgradeable {
         } else {
             stakeholders.add(msg.sender);
             stakes[msg.sender] += amount;
-            totalStakedAmount += amount;
         }
+        totalStakedAmount += amount;
         emit Staked(msg.sender, amount);
     }
 
@@ -243,7 +243,7 @@ contract StakingPool is Initializable, OwnableUpgradeable {
     }
 
     function stakers() public view returns (uint256) {
-        return stakeholders.lenght();
+        return stakeholders.length();
     }
 
     /**
