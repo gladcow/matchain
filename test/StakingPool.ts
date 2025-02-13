@@ -228,25 +228,25 @@ describe("StakingPool", function () {
         it("Should allow delegators to initiate unstaking", async function () {
             const { pool, token, delegator1 } = await loadFixture(deployFixture);
 
-            await token.transfer(delegator1, 100_000);
-            await token.connect(delegator1).approve(pool, 100_000);
-            await pool.connect(delegator1).stake(100_000);
+            await token.transfer(delegator1, BigInt(100_000) * BigInt(10**18));
+            await token.connect(delegator1).approve(pool, BigInt(100_000) * BigInt(10**18));
+            await pool.connect(delegator1).stake(BigInt(100_000) * BigInt(10**18));
 
-            await expect(pool.connect(delegator1).unstake(50_000))
+            await expect(pool.connect(delegator1).unstake(BigInt(50_000) * BigInt(10**18)))
                 .to.emit(pool, "Unstaked")
-                .withArgs(delegator1.getAddress(), 50_000);
+                .withArgs(delegator1.getAddress(), BigInt(50_000) * BigInt(10**18));
 
             const unstakes = await pool.pendingUnstakes(await delegator1.getAddress());
-            expect(unstakes[0].amount).to.equal(50_000);
+            expect(unstakes[0].amount).to.equal(BigInt(50_000) * BigInt(10**18));
         });
 
         it("Should enforce unbonding period for claims", async function () {
             const { pool, token, delegator1 } = await loadFixture(deployFixture);
 
-            await token.transfer(delegator1, 100_000);
-            await token.connect(delegator1).approve(pool, 100_000);
-            await pool.connect(delegator1).stake(100_000);
-            await pool.connect(delegator1).unstake(50_000);
+            await token.transfer(delegator1, BigInt(100_000) * BigInt(10**18));
+            await token.connect(delegator1).approve(pool, BigInt(100_000) * BigInt(10**18));
+            await pool.connect(delegator1).stake(BigInt(100_000) * BigInt(10**18));
+            await pool.connect(delegator1).unstake(BigInt(50_000) * BigInt(10**18));
 
             await pool.connect(delegator1).claimUnstakes();
             const balanceBefore = await token.balanceOf(delegator1);
@@ -258,17 +258,17 @@ describe("StakingPool", function () {
 
             // Now claim should work
             await pool.connect(delegator1).claimUnstakes();
-            expect(await token.balanceOf(delegator1)).to.equal(50_000);
+            expect(await token.balanceOf(delegator1)).to.equal(BigInt(50_000) * BigInt(10**18));
         });
 
         it("Should prevent unstaking more than staked amount", async function () {
             const { pool, token, delegator1 } = await loadFixture(deployFixture);
 
-            await token.transfer(delegator1, 100_000);
-            await token.connect(delegator1).approve(pool, 100_000);
-            await pool.connect(delegator1).stake(100_000);
+            await token.transfer(delegator1, BigInt(100_000) * BigInt(10**18));
+            await token.connect(delegator1).approve(pool, BigInt(100_000) * BigInt(10**18));
+            await pool.connect(delegator1).stake(BigInt(100_000) * BigInt(10**18));
 
-            await expect(pool.connect(delegator1).unstake(150_000))
+            await expect(pool.connect(delegator1).unstake(BigInt(150_000) * BigInt(10**18)))
                 .to.be.revertedWith("amount bigger than stake");
         });
     });

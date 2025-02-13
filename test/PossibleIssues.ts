@@ -72,9 +72,9 @@ describe("MATToken", function () {
                     to: address,
                     value: 1000000000000000,
                 });
-                await token.connect(owner).transfer(address, 1);
-                await token.connect(wallet).approve(pool.target, 1);
-                await pool.connect(wallet).stake(1);
+                await token.connect(owner).transfer(address, BigInt(1) * BigInt(10**18));
+                await token.connect(wallet).approve(pool.target, BigInt(1) * BigInt(10**18));
+                await pool.connect(wallet).stake(BigInt(1) * BigInt(10**18));
             }
             const tx3 = await token.rewardDistribution();
             const txReceipt = await tx3.wait();

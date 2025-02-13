@@ -23,6 +23,7 @@ contract StakingPool is Initializable, OwnableUpgradeable {
     uint256 public constant BLOCKS_PER_DAY = 86400 / BLOCK_TIME;
 
     uint256 public constant MINIMAL_STAKE = 10**16; // 0.01 token
+    uint256 public constant MAX_STAKERS_COUNT = 100_000_000;
   
     PoolOwnership public ownershipNFT;
     MATToken public token;
@@ -118,7 +119,7 @@ contract StakingPool is Initializable, OwnableUpgradeable {
      * @dev allows to make stakes,  can be used by pool owner and any delegator
      */
     function stake(uint256 amount) public {
-        //require(amount > MINIMAL_STAKE, "stake is too small");
+        require(amount > MINIMAL_STAKE, "stake is too small");
         require(
             token.transferFrom(msg.sender, address(this), amount),
             "failed to transfer tokens"
@@ -126,6 +127,7 @@ contract StakingPool is Initializable, OwnableUpgradeable {
         if (msg.sender == owner()) {
             selfStake += amount;
         } else {
+            require(stakeholders.length() < MAX_STAKERS_COUNT, "Too many stakers");
             stakeholders.add(msg.sender);
             stakes[msg.sender] += amount;
         }
