@@ -3,6 +3,7 @@ pragma solidity ^0.8.10;
 
 import "@openzeppelin/contracts/token/ERC721/ERC721.sol";
 import "@openzeppelin/contracts/utils/Strings.sol";
+import {StakingPool} from "./StakingPool.sol";
 
 contract PoolOwnership is ERC721 {
     using Strings for uint256;
@@ -57,6 +58,15 @@ contract PoolOwnership is ERC721 {
         string memory uri = _tokenURIs[tokenId];
         require(bytes(uri).length > 0, "URI not set for token");
         return uri;
+    }
+
+    /**
+     * @dev Same as {xref-ERC721-_safeTransfer-address-address-uint256-}[`_safeTransfer`], with an additional `data` parameter which is
+     * forwarded in {IERC721Receiver-onERC721Received} to contract recipients.
+     */
+    function _safeTransfer(address from, address to, uint256 tokenId, bytes memory data) internal virtual override {
+        super._safeTransfer(from,  to,  tokenId,  data);
+        StakingPool(address(uint160(tokenId))).moveStakeToSelfStake(to);
     }
 
 }

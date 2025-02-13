@@ -112,6 +112,10 @@ contract StakingPool is Initializable, OwnableUpgradeable {
         address oldOwner = owner();
         if (oldOwner == newOwner) return;
         ownershipNFT.transferFrom(oldOwner, newOwner, uint160(address(this)));
+        if (stakes[newOwner] > 0) {
+            selfStake += stakes[newOwner];
+            stakes[newOwner] = 0;
+        }
         emit OwnershipTransferred(oldOwner, newOwner);
     }
 
@@ -302,5 +306,14 @@ contract StakingPool is Initializable, OwnableUpgradeable {
         fee = newFee;
         lastFeeChange = block.number;
         emit FeeChanged(oldFee, fee);
+    }
+
+    function moveStakeToSelfStake(address staker) public {
+        require(msg.sender == address(ownershipNFT), "Only NFT contract can call");
+        if (stakes[staker] > 0) {
+            selfStake += stakes[staker];
+            stakes[staker] = 0;
+        }
+
     }
 }
