@@ -254,7 +254,7 @@ describe("StakingPool", function () {
             // Should not have received tokens yet
             expect(balanceBefore).to.equal(0);
 
-            await mine(604800);
+            await mine(24 * 60 * 60 * 8);
 
             // Now claim should work
             await pool.connect(delegator1).claimUnstakes();
@@ -276,7 +276,7 @@ describe("StakingPool", function () {
     describe("Pool Owner Operations", function () {
         it("Should allow owner to change fee within limits", async function () {
             const { pool, poolOwner } = await loadFixture(deployFixture);
-
+            await mine(24 * 60 * 60 * 15);
             await expect(pool.connect(poolOwner).setFee(1500))
                 .to.emit(pool, "FeeChanged")
                 .withArgs(1000, 1500);
@@ -287,6 +287,7 @@ describe("StakingPool", function () {
         it("Should prevent setting fee above maximum", async function () {
             const { pool, poolOwner } = await loadFixture(deployFixture);
 
+            await mine(24 * 60 * 60 * 15);
             await expect(pool.connect(poolOwner).setFee(2100))
                 .to.be.revertedWith("fee is too big");
         });

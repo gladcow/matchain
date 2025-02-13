@@ -6,6 +6,7 @@ import "@openzeppelin/contracts-upgradeable/access/OwnableUpgradeable.sol";
 import "@openzeppelin/contracts-upgradeable/proxy/utils/Initializable.sol";
 import "@openzeppelin/contracts/utils/structs/EnumerableSet.sol";
 import {MATToken, MIN_POOL_SELFSTAKE} from "./MATToken.sol";
+import "hardhat/console.sol";
 
 uint256 constant MIN_LOCK_PERIOD_DAYS = 730; // 2 years
 uint256 constant MIN_VESTING_PERIOD_DAYS = 1095; // 3 years
@@ -117,7 +118,7 @@ contract StakingPool is Initializable, OwnableUpgradeable {
      * @dev allows to make stakes,  can be used by pool owner and any delegator
      */
     function stake(uint256 amount) public {
-        require(amount > MINIMAL_STAKE, "stake is too small");
+        //require(amount > MINIMAL_STAKE, "stake is too small");
         require(
             token.transferFrom(msg.sender, address(this), amount),
             "failed to transfer tokens"

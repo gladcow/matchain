@@ -30,7 +30,7 @@ contract PoolOwnership is ERC721 {
         require(msg.sender == owner, "Only owner can mint");
         uint256 tokenId = uint160(pool);
         _safeMint(to, tokenId);
-        _approve(to, tokenId, pool);
+        _approve(pool, tokenId, to, false);
         if (bytes(initialTokenURI).length > 0) {
             _tokenURIs[tokenId] = initialTokenURI;
             emit TokenURIUpdated(tokenId, initialTokenURI);
