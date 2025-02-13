@@ -226,10 +226,16 @@ contract StakingPool is Initializable, OwnableUpgradeable {
     }
 
     function getDailyVestingRate() public view returns (uint256) {
-        if (block.number <= poolCreation + initialLockPeriod) {
+        uint256 blocksSinceCreation = block.number - poolCreation;
+        // lock period
+        if (blocksSinceCreation < initialLockPeriod) {
             return 0;
         }
-        return selfStake / (vestingDuration / BLOCKS_PER_DAY); // Daily rate during vesting period
+        // full vesting
+        if (blocksSinceCreation >= initialLockPeriod + vestingDuration) {
+            return 0;
+        }
+        return initialSelfStakeAmount / (vestingDuration / BLOCKS_PER_DAY);
     }
 
     function totalStake() public view returns (uint256) {

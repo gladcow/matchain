@@ -524,13 +524,13 @@ describe("StakingPool", function () {
                 const firstWithdrawal = firstAvailable / BigInt(2);
                 // 1st withdrawal
                 await pool.connect(poolOwner).unstake(firstWithdrawal);
-        
+
                 // Another quarter through vesting
                 await mine(BLOCKS_PER_DAY * Math.floor(MIN_VESTING_PERIOD_DAYS * 0.25));
                 const currentBlock = await ethers.provider.getBlockNumber();
                 const vestedBlocks = currentBlock - vestingStartBlock;
                 const vestingDuration = BLOCKS_PER_DAY * MIN_VESTING_PERIOD_DAYS;
-            
+
                 // Calculate total vested amount based on INITIAL self stake
                 const totalVestedAmount =
                     (initialSelfStake * BigInt(vestedBlocks)) / BigInt(vestingDuration);
@@ -540,7 +540,7 @@ describe("StakingPool", function () {
                     expectedAvailable,
                     BigInt(10000) * BigInt(10 ** 18)
                 );
-            
+
                 // 2nd withdrawal
                 await pool.connect(poolOwner).unstake(actualAvailable);
                 const totalWithdrawn = await pool.totalWithdrawnSelfStake();
@@ -548,6 +548,54 @@ describe("StakingPool", function () {
                 // console.log("firstWithdrawal", firstWithdrawal.toString());
                 // console.log("actualAvailable", actualAvailable.toString());
                 expect(totalWithdrawn).to.equal(BigInt(firstWithdrawal) + actualAvailable);
+            });
+        });
+        describe("Daily Vesting Rate", function () {
+            it("Should return 0 during lock period", async function () {
+                const { pool } = await loadFixture(deployFixture);
+                const rate = await pool.getDailyVestingRate();
+                expect(rate).to.equal(0);
+                await mine(BLOCKS_PER_DAY * (MIN_LOCK_PERIOD_DAYS - 1));
+                const rateBeforeLockEnds = await pool.getDailyVestingRate();
+                expect(rateBeforeLockEnds).to.equal(0);
+            });
+
+            it("Should return constant rate during vesting period regardless of withdrawals", async function () {
+                const { pool, poolOwner } = await loadFixture(deployFixture);                
+                await mine(BLOCKS_PER_DAY * MIN_LOCK_PERIOD_DAYS);    
+                const initialRate = await pool.getDailyVestingRate();
+                console.log("Initial daily rate:", ethers.formatEther(initialRate), "MAT/day");
+                // expected: 1M tokens over 1095 days ≈ 913.24 tokens per day
+                const expectedDailyRate = (BigInt(1_000_000) * BigInt(10**18)) / BigInt(MIN_VESTING_PERIOD_DAYS);
+                console.log("Expected daily rate:", ethers.formatEther(expectedDailyRate), "MAT/day");
+                expect(initialRate).to.equal(expectedDailyRate);
+                // moving to 50% vesting and withdraw some tokens
+                await mine(BLOCKS_PER_DAY * Math.floor(MIN_VESTING_PERIOD_DAYS * 0.5));
+                const available = await pool.getAvailableSelfStake();
+                await pool.connect(poolOwner).unstake(available / BigInt(2));
+                // rate should remain the same after withdrawal
+                const rateAfterWithdrawal = await pool.getDailyVestingRate();
+                console.log("Rate after withdrawal:", ethers.formatEther(rateAfterWithdrawal), "MAT/day");
+                expect(rateAfterWithdrawal).to.equal(expectedDailyRate);
+            });
+
+            it("Should maintain same rate when additional stakes are made", async function () {
+                const { pool, poolOwner, token } = await loadFixture(deployFixture);
+                await mine(BLOCKS_PER_DAY * MIN_LOCK_PERIOD_DAYS);
+                await mine(BLOCKS_PER_DAY * Math.floor(MIN_VESTING_PERIOD_DAYS * 0.5));
+                const initialRate = await pool.getDailyVestingRate();
+                const additionalStake = BigInt(500_000) * BigInt(10 ** 18);
+                await token.connect(poolOwner).approve(pool, additionalStake);
+                await pool.connect(poolOwner).stake(additionalStake);
+                const rateAfterAdditionalStake = await pool.getDailyVestingRate();
+                expect(rateAfterAdditionalStake).to.equal(initialRate);
+            });
+
+            it("Should return 0 after vesting period ends", async function () {
+                const { pool } = await loadFixture(deployFixture);
+                await mine(BLOCKS_PER_DAY * (MIN_LOCK_PERIOD_DAYS + MIN_VESTING_PERIOD_DAYS + 1));
+                const rateAfterVesting = await pool.getDailyVestingRate();
+                expect(rateAfterVesting).to.equal(0);
             });
         });
 
