@@ -21,6 +21,8 @@ contract StakingPool is Initializable, OwnableUpgradeable {
     uint256 public constant BLOCK_TIME = 1; // 1 second per block for Match Chain
     uint256 public constant BLOCKS_PER_DAY = 86400 / BLOCK_TIME;
 
+    uint256 public constant MINIMAL_STAKE = 10**16; // 0.01 token
+  
     PoolOwnership public ownershipNFT;
     MATToken public token;
 
@@ -115,6 +117,7 @@ contract StakingPool is Initializable, OwnableUpgradeable {
      * @dev allows to make stakes,  can be used by pool owner and any delegator
      */
     function stake(uint256 amount) public {
+        require(amount > MINIMAL_STAKE, "stake is too small");
         require(
             token.transferFrom(msg.sender, address(this), amount),
             "failed to transfer tokens"
@@ -265,16 +268,21 @@ contract StakingPool is Initializable, OwnableUpgradeable {
         require(amount > 0, "no funds");
         uint256 len = stakeholders.length();
         uint256 oldSelfStake = selfStake;
-        uint256 totalRewardToStakers = 0;
+        uint256 totalRewardToStakers;
+        uint256 feeGathered;
         for (uint256 i = 0; i < len; i++) {
             address staker = stakeholders.at(i);
             uint256 reward = (amount * stakes[staker]) / totalStakedAmount;
             uint256 stakerReward = (reward * (10000 - fee)) / 10000;
             stakes[staker] += stakerReward;
             selfStake += (reward * fee) / 10000;
+            feeGathered += (reward * fee) / 10000;
             totalRewardToStakers += stakerReward;
         }
         uint256 ownerReward = (amount * oldSelfStake) / totalStakedAmount;
+        // process precision loss
+        uint256 lost = amount - totalRewardToStakers - ownerReward - feeGathered;
+        ownerReward += lost;
         selfStake += ownerReward;
         // Update total staked amount
         totalStakedAmount += totalRewardToStakers + ownerReward;
