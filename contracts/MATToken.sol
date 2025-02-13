@@ -9,8 +9,8 @@ uint256 constant MIN_POOL_SELFSTAKE = 1_000_000 * 1e18;
 contract MATToken is ERC20Upgradeable {
     uint256 public constant MAX_POOL_NUMBER = 21;
     uint256 public constant BLOCKS_PER_HALVING = 90_000_000;
-    uint256 public constant MAX_SUPPLY = 100_000_000 * 1e18;   // 60M MAT
-    uint256 public constant INITIAL_SUPPLY = 40_000_000 * 1e18; // 40M MAT
+    uint256 public constant MAX_SUPPLY = 100_000_000 * 1e18;
+    uint256 public constant INITIAL_SUPPLY = 40_000_000 * 1e18;
     uint256 public constant REWARD_PER_THREE_BLOCKS = 1e18;    // 1 MAT per 3 blocks
 
     address[] public _pools;
