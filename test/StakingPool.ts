@@ -222,6 +222,18 @@ describe("StakingPool", function () {
 
             expect(await pool.currentStake(await delegator1.getAddress())).to.equal(BigInt(150_000) * BigInt(10 ** 18));
         });
+        it("Should increase totalStaked when owner increases selfstake", async function () {
+            const { pool, token, poolOwner } = await loadFixture(deployFixture);
+
+            expect(await pool.totalStake()).to.equal(BigInt(1_000_000) * BigInt(10**18));
+            await token.connect(poolOwner).approve(pool, BigInt(100) * BigInt(10**18));
+            await expect(pool.connect(poolOwner).stake(BigInt(100) * BigInt(10**18)))
+                .to.emit(pool, "Staked")
+                .withArgs(await poolOwner.getAddress(), BigInt(100) * BigInt(10**18));
+
+            expect(await pool.totalStake()).to.equal(BigInt(1_000_100) * BigInt(10**18));
+        });
+
     });
 
     describe("Unstaking Operations", function () {

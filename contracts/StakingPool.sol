@@ -6,7 +6,6 @@ import "@openzeppelin/contracts-upgradeable/access/OwnableUpgradeable.sol";
 import "@openzeppelin/contracts-upgradeable/proxy/utils/Initializable.sol";
 import "@openzeppelin/contracts/utils/structs/EnumerableSet.sol";
 import {MATToken, MIN_POOL_SELFSTAKE} from "./MATToken.sol";
-import "hardhat/console.sol";
 
 uint256 constant MIN_LOCK_PERIOD_DAYS = 730; // 2 years
 uint256 constant MIN_VESTING_PERIOD_DAYS = 1095; // 3 years
@@ -288,8 +287,11 @@ contract StakingPool is Initializable, OwnableUpgradeable {
         }
         uint256 ownerReward = (amount * oldSelfStake) / totalStakedAmount;
         // process precision loss
-        uint256 lost = amount - totalRewardToStakers - ownerReward - feeGathered;
-        ownerReward += lost;
+        uint256 spent = totalRewardToStakers + ownerReward + feeGathered;
+        if (spent < amount) {
+            uint256 lost = amount - spent;
+            ownerReward += lost;
+        }
         selfStake += ownerReward;
         // Update total staked amount
         totalStakedAmount += totalRewardToStakers + ownerReward;

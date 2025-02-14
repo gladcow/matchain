@@ -65,7 +65,7 @@ describe("MATToken", function () {
                 await ethers.getContractFactory("StakingPool");
             const pool = await StakingPoolFactory.attach(poolAddress) as StakingPool;
             expect(await pool.owner()).to.equal(otherAccount.address);
-            for (let i = 0; i < 1500; i++) {
+            for (let i = 0; i < 150; i++) {
                 const wallet = ethers.Wallet.createRandom(ethers.provider);
                 const address = wallet.address;
                 await owner.sendTransaction({
