@@ -53,23 +53,9 @@ contract PoolOwnership is ERC721 {
 
     function tokenURI(uint256 tokenId) public view override returns (string memory) {
         ownerOf(tokenId);
-        
-        string memory customUri = _tokenURIs[tokenId];
-        if (bytes(customUri).length > 0) {
-            return customUri;
-        }
-        
-        // default URI pattern
-        return string(
-            abi.encodePacked(
-                _baseURI(),
-                tokenId.toString(),
-                ".json"
-            )
-        );
+        string memory uri = _tokenURIs[tokenId];
+        require(bytes(uri).length > 0, "URI not set for token");
+        return uri;
     }
 
-    function _baseURI() internal view virtual override returns (string memory) {
-        return "https://api.example.com/metadata/";
-    }
 }
