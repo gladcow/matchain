@@ -131,7 +131,8 @@ contract MATToken is ERC20Upgradeable {
             totalDistributed += ownerAmount + poolAmount;
         }
 
-        uint256 dustAmount = rewardAmount - totalDistributed;
+        uint256 dustAmount = totalDistributed <= rewardAmount ? 
+            rewardAmount - totalDistributed : 0;
         if (dustAmount > 0) {
             uint256 dustPerPool = dustAmount / poolIndex;
             for (uint256 i = 0; i < poolIndex; i++) {
