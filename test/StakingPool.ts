@@ -345,6 +345,22 @@ describe("StakingPool", function () {
 
             expect(await pool.selfStake()).to.equal(BigInt(1_000_000) * BigInt(10 ** 18) - availableAmount);
         });
+
+        it("Should allow transfer ownership", async function () {
+            const { pool, poolOwner, delegator1 } = await loadFixture(deployFixture);
+            await expect(pool.connect(poolOwner).transferOwnership(delegator1))
+                .to.emit(pool, "OwnershipTransferred")
+                .withArgs(poolOwner, delegator1);
+
+            expect(await pool.owner()).to.equal(delegator1);
+        });
+
+        it("Should allow transfer ownership with NFT transfer", async function () {
+            const { pool, poolOwner, delegator1, ownershipNFT } = await loadFixture(deployFixture);
+
+            await ownershipNFT.connect(poolOwner).transferFrom(poolOwner, delegator1, BigInt(pool.target.toString()));
+            expect(await pool.owner()).to.equal(delegator1);
+        });
     });
 
     describe("Reward Distribution", function () {
