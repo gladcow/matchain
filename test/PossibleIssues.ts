@@ -4,6 +4,7 @@ import {
 import { expect } from "chai";
 const { ethers, upgrades } = require("hardhat");
 import { MATToken, StakingPoolFactory, PoolOwnership, StakingPool } from "../typechain-types";
+import {mine} from "@nomicfoundation/hardhat-network-helpers";
 
 describe("MATToken", function () {
     const lockPeriodDays = 730; // 2 years
@@ -79,6 +80,49 @@ describe("MATToken", function () {
             const tx3 = await token.rewardDistribution();
             const txReceipt = await tx3.wait();
             // console.log("txReceipt", txReceipt);
+        });
+
+        it("Should distribute rewards across maximum pools", async function () {
+            const { token, poolFactory, owner, otherAccounts } = await
+                loadFixture(deployFixture);
+            const maxPools = await token.MAX_POOL_NUMBER();
+            console.log("\nInitial State:");
+            console.log("Total Supply:", await token.totalSupply());
+            console.log("Total Emitted:", await token.totalEmitted());
+            // Create maximum number of pools (21)
+            for (let i = 0; i < maxPools; i++) {
+                // Transfer tokens for self-stake
+                const mintAmount = ethers.parseEther("1000000"); // 1M tokens
+                await token.approve(poolFactory.target, mintAmount);
+                // Create pool
+                await poolFactory.mintPool(
+                    owner.address,
+                    "",
+                    lockPeriodDays,
+                    vestingPeriodDays
+                );
+                console.log(`Pool ${i + 1} created with 1M tokens self-stake`);
+            }
+            // Mine blocks to generate rewards
+            await mine(2);
+            console.log("\nBefore Reward Distribution:");
+            console.log("Total Supply:", await token.totalSupply());
+            console.log("Total Emitted:", await token.totalEmitted());
+            // Trigger reward distribution
+            await token.rewardDistribution();
+            console.log("\nAfter Reward Distribution:");
+            console.log("Total Supply:", await token.totalSupply());
+            console.log("Total Emitted:", await token.totalEmitted());
+            // Verify total supply matches total emitted
+            expect(await token.totalSupply()).to.equal(await token.totalEmitted());
+            await mine(700);
+            // Trigger reward distribution
+            await token.rewardDistribution();
+            console.log("\nAfter Second Reward Distribution:");
+            console.log("Total Supply:", await token.totalSupply());
+            console.log("Total Emitted:", await token.totalEmitted());
+            // Verify total supply matches total emitted
+            expect(await token.totalSupply()).to.equal(await token.totalEmitted());
         });
 
     });

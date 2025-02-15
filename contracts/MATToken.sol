@@ -112,8 +112,6 @@ contract MATToken is ERC20Upgradeable {
         
         require(rewardAmount > 0, "No rewards to distribute");
 
-        totalEmitted += rewardAmount;
-
         // Track total distributed amount
         uint256 totalDistributed;
         for (uint256 i = 0; i < poolIndex; i++) {
@@ -122,7 +120,7 @@ contract MATToken is ERC20Upgradeable {
             address poolOwner = pool.owner();
             uint256 ownerAmount = rewardAmount / (poolIndex * 2);
             _mint(poolOwner, ownerAmount);
-            
+
             // distribute pool reward
             uint256 poolAmount = ((rewardAmount / 2) * pool.totalStake()) / totalStaked;
             _mint(address(pool), poolAmount);
@@ -130,6 +128,7 @@ contract MATToken is ERC20Upgradeable {
 
             totalDistributed += ownerAmount + poolAmount;
         }
+        totalEmitted += totalDistributed;
 
         uint256 dustAmount = totalDistributed <= rewardAmount ? 
             rewardAmount - totalDistributed : 0;
@@ -149,9 +148,11 @@ contract MATToken is ERC20Upgradeable {
         require(msg.sender == StakingPool(pool).owner(), "Only pool owner");
         uint256 amount = poolDust[pool];
         require(amount > 0, "No dust");
-        
+        require(totalEmitted + amount <= MAX_SUPPLY, "Max supply exceeded");
+
         delete poolDust[pool];
-        _mint(msg.sender, amount);        
+        _mint(msg.sender, amount);
+        totalEmitted += amount;
     }
 
     /**
