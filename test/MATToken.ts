@@ -231,70 +231,42 @@ describe("MATToken", function () {
 
             const pools = await setupPoolsWithRewards(token, poolFactory, [poolOwner1, poolOwner2, otherAccount]);
 
-            const dustAmounts = [];
-            let totalDust = BigInt(0);
-
-            for (let i = 0; i < pools.length; i++) {
-                const dust = await token.poolDust(pools[i].target);
-                dustAmounts.push(dust);
-                totalDust += dust;
-                // console.log(`Pool ${i + 1} Dust:`, ethers.formatEther(dust), "MAT");
-                // Verify dust exists
-                expect(dust).to.be.gt(0);
-            }
-
-            // Verify dust is distributed equally
-            expect(dustAmounts[0]).to.equal(dustAmounts[1]);
-            expect(dustAmounts[1]).to.equal(dustAmounts[2]);
-
-            // console.log("Total Dust:", ethers.formatEther(totalDust), "MAT");
+            const dust = await token.dust();
+            // console.log(`Pool ${i + 1} Dust:`, ethers.formatEther(dust), "MAT");
+            // Verify dust exists
+            expect(dust).to.be.gt(0);
         });
 
         it("Should allow pool owners to collect dust", async function () {
-            const { token, poolFactory, poolOwner1, poolOwner2, otherAccount } = await loadFixture(deployFixture);
+            const { token, poolFactory, owner, poolOwner1, poolOwner2, otherAccount } = await loadFixture(deployFixture);
 
             const pools = await setupPoolsWithRewards(token, poolFactory, [poolOwner1, poolOwner2, otherAccount]);
 
-            const initialBalance = await token.balanceOf(poolOwner1.address);
-            const dustAmount = await token.poolDust(pools[0].target);
+            const initialBalance = await token.balanceOf(owner.address);
+            const dustAmount = await token.dust();
 
-            await token.connect(poolOwner1).collectDust(pools[0].target);
+            await token.claimDust();
 
-            const finalBalance = await token.balanceOf(poolOwner1.address);
+            const finalBalance = await token.balanceOf(owner.address);
             expect(finalBalance).to.equal(initialBalance + dustAmount);
-            expect(await token.poolDust(pools[0].target)).to.equal(0);
+            expect(await token.dust()).to.equal(0);
         });
 
-        it("Should only allow pool owner to collect dust", async function () {
+        it("Should only allow token owner to collect dust", async function () {
             const { token, poolFactory, poolOwner1, poolOwner2, otherAccount } = await loadFixture(deployFixture);
             const pools = await setupPoolsWithRewards(token, poolFactory, [poolOwner1, poolOwner2, otherAccount]);
             await expect(
-                token.connect(otherAccount).collectDust(pools[0].target)
-            ).to.be.revertedWith("Only pool owner");
+                token.connect(otherAccount).claimDust()
+            ).to.be.revertedWith("Only owner");
         });
 
         it("Should revert when collecting zero dust", async function () {
             const { token, poolFactory, poolOwner1, poolOwner2, otherAccount } = await loadFixture(deployFixture);
             const pools = await setupPoolsWithRewards(token, poolFactory, [poolOwner1, poolOwner2, otherAccount]);
-            await token.connect(poolOwner1).collectDust(pools[0].target);
+            await token.claimDust();
             await expect(
-                token.connect(poolOwner1).collectDust(pools[0].target)
+                token.claimDust()
             ).to.be.revertedWith("No dust");
-        });
-
-        it("Should distribute dust evenly among pools", async function () {
-            const { token, poolFactory, poolOwner1, poolOwner2, otherAccount } = await loadFixture(deployFixture);
-
-            const pools = await setupPoolsWithRewards(token, poolFactory, [poolOwner1, poolOwner2, otherAccount]);
-
-            // dust amounts for all pools
-            const dustAmounts = await Promise.all(
-                pools.map(pool => token.poolDust(pool.target))
-            );
-
-            // check dust amounts are equal or differ by at most 1 (due to remainder)
-            const maxDiff = dustAmounts[0] - dustAmounts[dustAmounts.length - 1];
-            expect(maxDiff).to.be.lte(1);
         });
     });
 
