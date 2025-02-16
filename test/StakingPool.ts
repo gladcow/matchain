@@ -29,7 +29,7 @@ describe("StakingPool", function () {
         const factory = (await StakingPoolFactoryFactory.deploy()) as StakingPoolFactory;
         await factory.waitForDeployment();
 
-        await token.initialize("MATToken", "MAT", owner, factory);
+        await token.initialize("Matchain", "MAT", owner, factory);
         await factory.initialize(token.getAddress(), beacon.getAddress());
 
         const PoolOwnershipFactory = await hre.ethers.getContractFactory("PoolOwnership");
