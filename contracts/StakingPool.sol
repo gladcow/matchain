@@ -4,15 +4,13 @@ pragma solidity ^0.8.10;
 import "./PoolOwnership.sol";
 import "@openzeppelin/contracts-upgradeable/access/OwnableUpgradeable.sol";
 import "@openzeppelin/contracts-upgradeable/proxy/utils/Initializable.sol";
-import "@openzeppelin/contracts/utils/structs/EnumerableSet.sol";
 import {MATToken, MIN_POOL_SELFSTAKE} from "./MATToken.sol";
+import "hardhat/console.sol";
 
 uint256 constant MIN_LOCK_PERIOD_DAYS = 730; // 2 years
 uint256 constant MIN_VESTING_PERIOD_DAYS = 1095; // 3 years
 
 contract StakingPool is Initializable, OwnableUpgradeable {
-    using EnumerableSet for EnumerableSet.AddressSet;
-
     uint256 public constant UNBONDING_PERIOD = 7 * 24 * 60 * 60;
     uint256 public constant FEE_LOCK_PERIOD = 14 * 24 * 60 * 60;
     uint256 public constant DEFAULT_POOL_FEE = 1000; // 10%
@@ -21,22 +19,23 @@ contract StakingPool is Initializable, OwnableUpgradeable {
     uint256 public constant BLOCK_TIME = 1; // 1 second per block for Match Chain
     uint256 public constant BLOCKS_PER_DAY = 86400 / BLOCK_TIME;
 
-    uint256 public constant MINIMAL_STAKE = 10**16; // 0.01 token
-    uint256 public constant MAX_STAKERS_COUNT = 100_000_000;
-  
+    uint256 private constant RATIO_PRECISION = 10**16;
+
     PoolOwnership public ownershipNFT;
     MATToken public token;
 
     mapping(address => uint256) private stakes;
-    EnumerableSet.AddressSet private stakeholders;
+    uint256 private ratio;
+    uint256 public stakers;
     uint256 private totalStakedAmount;
     struct Unstake {
         uint256 amount;
         uint256 block;
+        uint256 ratio;
     }
     mapping(address => Unstake[]) private unstakes;
 
-    uint256 public selfStake;
+    uint256 private selfStake;
     uint256 public poolCreation;
     uint256 public fee;
     uint256 public lastFeeChange; // block when last fee change was made
@@ -88,6 +87,7 @@ contract StakingPool is Initializable, OwnableUpgradeable {
         selfStake = _selfStake;
         poolCreation = block.number;
         totalStakedAmount = _selfStake;
+        ratio = RATIO_PRECISION;
         fee = DEFAULT_POOL_FEE;
         lastFeeChange = block.number;
         totalWithdrawnSelfStake = 0;
@@ -122,19 +122,21 @@ contract StakingPool is Initializable, OwnableUpgradeable {
      * @dev allows to make stakes,  can be used by pool owner and any delegator
      */
     function stake(uint256 amount) public {
-        require(amount > MINIMAL_STAKE, "stake is too small");
         require(
             token.transferFrom(msg.sender, address(this), amount),
             "failed to transfer tokens"
         );
+
         if (msg.sender == owner()) {
-            selfStake += amount;
+            selfStake += amount * RATIO_PRECISION / ratio;
         } else {
-            require(stakeholders.length() < MAX_STAKERS_COUNT, "Too many stakers");
-            stakeholders.add(msg.sender);
-            stakes[msg.sender] += amount;
+            if (stakes[msg.sender] == 0)
+            {
+                stakers++;
+            }
+            stakes[msg.sender] += amount  * RATIO_PRECISION / ratio;
         }
-        totalStakedAmount += amount;
+        totalStakedAmount += amount * RATIO_PRECISION / ratio;
         emit Staked(msg.sender, amount);
     }
 
@@ -143,9 +145,9 @@ contract StakingPool is Initializable, OwnableUpgradeable {
      */
     function currentStake(address staker) public view returns (uint256) {
         if (staker == owner()) {
-            return selfStake;
+            return selfStake * ratio / RATIO_PRECISION;
         }
-        return stakes[staker];
+        return stakes[staker] * ratio / RATIO_PRECISION;
     }
 
     /**
@@ -155,21 +157,21 @@ contract StakingPool is Initializable, OwnableUpgradeable {
         if (msg.sender == owner()) {
             uint256 availableAmount = getAvailableSelfStake();
             require(
-                availableAmount >= amount,
+                availableAmount >= amount * RATIO_PRECISION / ratio,
                 "amount exceeds available vested amount"
             );
-            require(selfStake >= amount, "amount bigger than selfstake");
-            selfStake -= amount;
-            totalWithdrawnSelfStake += amount;
+            require(selfStake >= amount * RATIO_PRECISION / ratio, "amount bigger than selfstake");
+            selfStake -= amount * RATIO_PRECISION / ratio;
+            totalWithdrawnSelfStake += amount * RATIO_PRECISION / ratio;
         } else {
-            require(stakes[msg.sender] >= amount, "amount bigger than stake");
-            stakes[msg.sender] -= amount;
-            if (stakes[msg.sender] == 0) {
-                stakeholders.remove(msg.sender);
+            require(stakes[msg.sender] >= amount * RATIO_PRECISION / ratio, "amount bigger than stake");
+            stakes[msg.sender] -= amount * RATIO_PRECISION / ratio;
+            if(stakes[msg.sender] == 0) {
+                stakers--;
             }
         }
-        unstakes[msg.sender].push(Unstake(amount, block.number));
-        totalStakedAmount -= amount;
+        unstakes[msg.sender].push(Unstake(amount, block.number, ratio));
+        totalStakedAmount -= amount * RATIO_PRECISION / ratio;
         emit Unstaked(msg.sender, amount);
     }
 
@@ -192,7 +194,8 @@ contract StakingPool is Initializable, OwnableUpgradeable {
             if (
                 block.number - unstakes[msg.sender][i].block > UNBONDING_PERIOD
             ) {
-                claimableAmount += unstakes[msg.sender][i].amount;
+                claimableAmount +=
+                    unstakes[msg.sender][i].amount * unstakes[msg.sender][i].ratio / RATIO_PRECISION;
             } else {
                 unstakes[msg.sender][newLength] = unstakes[msg.sender][i];
                 newLength++;
@@ -251,18 +254,14 @@ contract StakingPool is Initializable, OwnableUpgradeable {
     }
 
     function totalStake() public view returns (uint256) {
-        return totalStakedAmount;
-    }
-
-    function stakers() public view returns (uint256) {
-        return stakeholders.length();
+        return totalStakedAmount * ratio / RATIO_PRECISION;
     }
 
     /**
      * @dev pool is active (aka receives rewards) only if its selfstake is greater than MIN_POOL_SELFSTAKE
      */
     function active() public view returns (bool) {
-        return selfStake >= MIN_POOL_SELFSTAKE;
+        return selfStake * ratio / RATIO_PRECISION >= MIN_POOL_SELFSTAKE;
     }
 
     /**
@@ -272,29 +271,10 @@ contract StakingPool is Initializable, OwnableUpgradeable {
     function replenish(uint256 amount) public {
         require(msg.sender == address(token), "only MATToken");
         require(amount > 0, "no funds");
-        uint256 len = stakeholders.length();
-        uint256 oldSelfStake = selfStake;
-        uint256 totalRewardToStakers;
-        uint256 feeGathered;
-        for (uint256 i = 0; i < len; i++) {
-            address staker = stakeholders.at(i);
-            uint256 reward = (amount * stakes[staker]) / totalStakedAmount;
-            uint256 stakerReward = (reward * (10000 - fee)) / 10000;
-            stakes[staker] += stakerReward;
-            selfStake += (reward * fee) / 10000;
-            feeGathered += (reward * fee) / 10000;
-            totalRewardToStakers += stakerReward;
-        }
-        uint256 ownerReward = (amount * oldSelfStake) / totalStakedAmount;
-        // process precision loss
-        uint256 spent = totalRewardToStakers + ownerReward + feeGathered;
-        if (spent < amount) {
-            uint256 lost = amount - spent;
-            ownerReward += lost;
-        }
-        selfStake += ownerReward;
-        // Update total staked amount
-        totalStakedAmount += totalRewardToStakers + ownerReward;
+        uint256 amountWithoutFee = amount * (10000 - fee) / 10000;
+        uint256 ownerFee = amount - amountWithoutFee;
+        ratio = (totalStakedAmount * ratio + amountWithoutFee * RATIO_PRECISION) / totalStakedAmount;
+        selfStake += ownerFee * RATIO_PRECISION / ratio;
         emit Reward(amount);
     }
 
