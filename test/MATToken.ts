@@ -70,7 +70,7 @@ describe("MATToken", function () {
         it("Should initialize with correct parameters", async function () {
             const { token, owner, poolFactory } = await loadFixture(deployFixture);
 
-            expect(await token.name()).to.equal("MATToken");
+            expect(await token.name()).to.equal("Matchain");
             expect(await token.symbol()).to.equal("MAT");
             expect(await token.owner()).to.equal(owner.address);
             expect(await token.balanceOf(owner.address)).to.equal(BigInt(40_000_000) * BigInt(10 ** 18));
