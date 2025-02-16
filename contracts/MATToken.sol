@@ -15,7 +15,7 @@ contract MATToken is ERC20Upgradeable {
 
     address[] public _pools;
     uint256 public _lastRewardDistributionBlock;
-    mapping(address => uint256) public poolDust;
+    uint256 public dust;
 
     address public owner;
     address public poolFactory;
@@ -112,8 +112,6 @@ contract MATToken is ERC20Upgradeable {
         
         require(rewardAmount > 0, "No rewards to distribute");
 
-        totalEmitted += rewardAmount;
-
         // Track total distributed amount
         uint256 totalDistributed;
         for (uint256 i = 0; i < poolIndex; i++) {
@@ -122,7 +120,7 @@ contract MATToken is ERC20Upgradeable {
             address poolOwner = pool.owner();
             uint256 ownerAmount = rewardAmount / (poolIndex * 2);
             _mint(poolOwner, ownerAmount);
-            
+
             // distribute pool reward
             uint256 poolAmount = ((rewardAmount / 2) * pool.totalStake()) / totalStaked;
             _mint(address(pool), poolAmount);
@@ -130,28 +128,29 @@ contract MATToken is ERC20Upgradeable {
 
             totalDistributed += ownerAmount + poolAmount;
         }
+        totalEmitted += totalDistributed;
 
         uint256 dustAmount = totalDistributed <= rewardAmount ? 
             rewardAmount - totalDistributed : 0;
         if (dustAmount > 0) {
-            uint256 dustPerPool = dustAmount / poolIndex;
-            for (uint256 i = 0; i < poolIndex; i++) {
-                poolDust[address(activePools[i])] += dustPerPool;
-            }
+            dust += dustAmount;
         }
         _lastRewardDistributionBlock = block.number;
     }
 
     /**
-    * @dev Allows pool owner to collect accumulated dust
+    * @dev Allows token owner to collect accumulated dust
     */
-    function collectDust(address pool) external {
-        require(msg.sender == StakingPool(pool).owner(), "Only pool owner");
-        uint256 amount = poolDust[pool];
-        require(amount > 0, "No dust");
-        
-        delete poolDust[pool];
-        _mint(msg.sender, amount);        
+    function claimDust() external {
+        require(msg.sender == owner, "Only owner");
+        require(dust > 0, "No dust");
+        require(totalEmitted + dust <= MAX_SUPPLY, "Max supply exceeded");
+
+        uint256 oldValue = dust;
+        dust = 0;
+        _mint(msg.sender, oldValue);
+        totalEmitted += oldValue;
+
     }
 
     /**
