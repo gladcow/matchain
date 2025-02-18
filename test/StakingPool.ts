@@ -347,19 +347,38 @@ describe("StakingPool", function () {
         });
 
         it("Should allow transfer ownership", async function () {
-            const { pool, poolOwner, delegator1 } = await loadFixture(deployFixture);
+            const { pool, token, poolOwner, delegator1 } = await loadFixture(deployFixture);
+
+            await token.transfer(delegator1, BigInt(100_000) * BigInt(10 ** 18));
+            await token.connect(delegator1).approve(pool, BigInt(100_000) * BigInt(10 ** 18));
+            await pool.connect(delegator1).stake(BigInt(100_000) * BigInt(10 ** 18));
+
+            expect(await pool.currentStake(delegator1.address)).to.equal(BigInt(100_000) * BigInt(10 ** 18));
+            expect(await pool.currentStake(await pool.owner())).to.equal(BigInt(1_000_000) * BigInt(10 ** 18));
+            expect(await pool.totalStake()).to.equal(BigInt(1_100_000) * BigInt(10 ** 18));
+
             await expect(pool.connect(poolOwner).transferOwnership(delegator1))
                 .to.emit(pool, "OwnershipTransferred")
                 .withArgs(poolOwner, delegator1);
 
             expect(await pool.owner()).to.equal(delegator1);
+            expect(await pool.currentStake(await pool.owner())).to.equal(BigInt(1_100_000) * BigInt(10 ** 18));
         });
 
         it("Should allow transfer ownership with NFT transfer", async function () {
-            const { pool, poolOwner, delegator1, ownershipNFT } = await loadFixture(deployFixture);
+            const { pool, token, poolOwner, delegator1, ownershipNFT } = await loadFixture(deployFixture);
+
+            await token.transfer(delegator1, BigInt(100_000) * BigInt(10 ** 18));
+            await token.connect(delegator1).approve(pool, BigInt(100_000) * BigInt(10 ** 18));
+            await pool.connect(delegator1).stake(BigInt(100_000) * BigInt(10 ** 18));
+
+            expect(await pool.currentStake(delegator1.address)).to.equal(BigInt(100_000) * BigInt(10 ** 18));
+            expect(await pool.currentStake(await pool.owner())).to.equal(BigInt(1_000_000) * BigInt(10 ** 18));
+            expect(await pool.totalStake()).to.equal(BigInt(1_100_000) * BigInt(10 ** 18));
 
             await ownershipNFT.connect(poolOwner).transferFrom(poolOwner, delegator1, BigInt(pool.target.toString()));
             expect(await pool.owner()).to.equal(delegator1);
+            expect(await pool.currentStake(await pool.owner())).to.equal(BigInt(1_100_000) * BigInt(10 ** 18));
         });
     });
 
