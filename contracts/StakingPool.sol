@@ -204,10 +204,9 @@ contract StakingPool is Initializable, OwnableUpgradeable {
         while (unstakes[msg.sender].length > newLength) {
             unstakes[msg.sender].pop();
         }
-        if (claimableAmount > 0) {
-            token.transfer(msg.sender, claimableAmount);
-            emit Claimed(msg.sender, claimableAmount);
-        }
+        require(claimableAmount > 0, "no claimable funds");
+        token.transfer(msg.sender, claimableAmount);
+        emit Claimed(msg.sender, claimableAmount);
     }
 
     /**
