@@ -213,26 +213,28 @@ contract StakingPool is Initializable, OwnableUpgradeable {
     /**
      * @dev get selfstake available for unstake
      */
-    function getAvailableSelfStake() public view returns (uint256) {
-        uint256 blocksSinceCreation = block.number - poolCreation;
-        if (blocksSinceCreation < initialLockPeriod) {
-            return 0;
-        }
-        uint256 vestedBlocks = blocksSinceCreation - initialLockPeriod;
-        if (vestedBlocks >= vestingDuration) {
-            return selfStake;
-        }
-        // calculate additional stake (not subject to vesting)
-        uint256 additionalStake = selfStake > initialSelfStakeAmount
-            ? selfStake - initialSelfStakeAmount
-            : 0;
-        // vested amount is only calculated from initial stake
-        uint256 totalVestedAmount = (initialSelfStakeAmount * vestedBlocks) / vestingDuration;
-        uint256 availableInitial = totalVestedAmount > totalWithdrawnSelfStake
-            ? totalVestedAmount - totalWithdrawnSelfStake
-            : 0;
-        return availableInitial + additionalStake;
-    }
+ function getAvailableSelfStake() public view returns (uint256) {
+    uint256 blocksSinceCreation = block.number - poolCreation;    
+    if (blocksSinceCreation < initialLockPeriod) {
+        return 0;
+    }    
+    if (blocksSinceCreation >= initialLockPeriod + vestingDuration) {
+        return selfStake;
+    }        
+    uint256 vestedBlocks = blocksSinceCreation - initialLockPeriod;
+    uint256 vestedAmount = (initialSelfStakeAmount * vestedBlocks) / vestingDuration;
+    
+    uint256 remainingInitialStake = initialSelfStakeAmount > totalWithdrawnSelfStake ?
+        initialSelfStakeAmount - totalWithdrawnSelfStake : 0;
+
+    uint256 availableVested = vestedAmount > totalWithdrawnSelfStake ? 
+        vestedAmount - totalWithdrawnSelfStake : 0;
+        
+    uint256 additionalStake = selfStake > remainingInitialStake ?
+        selfStake - remainingInitialStake : 0;
+    
+    return availableVested + additionalStake;
+}
 
     function getVestingSchedule() public view returns (uint256 lockPeriodDays, uint256 vestingDurationDays)
     {
