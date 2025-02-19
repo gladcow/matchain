@@ -430,6 +430,7 @@ describe("StakingPool", function () {
 
             const initialDelegatorStake = await pool.currentStake(delegator1);
             const initialSelfStake = await pool.currentStake(poolOwner);
+            const initialTotalStake = await pool.totalStake();
 
             await hre.network.provider.request({
                 method: "hardhat_impersonateAccount",
@@ -444,12 +445,15 @@ describe("StakingPool", function () {
 
             const finalDelegatorStake = await pool.currentStake(delegator1);
             const finalSelfStake = await pool.currentStake(poolOwner);
+            const finalTotalStake = await pool.totalStake();
 
             // Delegator should get 50% - 10% fee = 45% of rewards
             expect(BigInt(finalDelegatorStake) - BigInt(initialDelegatorStake)).to.equal(BigInt(450) * BigInt(10 ** 18));
 
             // Pool owner should get 50% + 10% fee = 55% of rewards
-            expect(finalSelfStake - initialSelfStake).closeTo(BigInt(550) * BigInt(10 ** 18), BigInt(10));
+            expect(finalSelfStake - initialSelfStake).closeTo(BigInt(550) * BigInt(10 ** 18), BigInt(1));
+
+            expect(finalTotalStake - initialTotalStake).closeTo(BigInt(1_000) * BigInt(10 ** 18), BigInt(1));
         });
 
         it("Should handle rewards with multiple delegators", async function () {

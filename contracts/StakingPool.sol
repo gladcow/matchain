@@ -274,6 +274,7 @@ contract StakingPool is Initializable, OwnableUpgradeable {
         uint256 ownerFee = amount - amountWithoutFee;
         ratio = (totalStakedAmount * ratio + amountWithoutFee * RATIO_PRECISION) / totalStakedAmount;
         selfStake += ownerFee * RATIO_PRECISION / ratio;
+        totalStakedAmount += ownerFee * RATIO_PRECISION / ratio;
         emit Reward(amount);
     }
 
