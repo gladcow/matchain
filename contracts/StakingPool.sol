@@ -42,7 +42,6 @@ contract StakingPool is Initializable, OwnableUpgradeable {
 
     // vesting tracking
     uint256 public initialSelfStakeAmount; // initial amount of self-stake
-    uint256 public totalWithdrawnSelfStake;
     uint256 public initialLockPeriod; // initial period where tokens are fully locked
     uint256 public vestingDuration; // duration over which tokens become available
 
@@ -90,7 +89,6 @@ contract StakingPool is Initializable, OwnableUpgradeable {
         ratio = RATIO_PRECISION;
         fee = DEFAULT_POOL_FEE;
         lastFeeChange = block.number;
-        totalWithdrawnSelfStake = 0;
 
         initialLockPeriod = _lockPeriodInDays * BLOCKS_PER_DAY;
         vestingDuration = _vestingDurationInDays * BLOCKS_PER_DAY;
@@ -162,7 +160,6 @@ contract StakingPool is Initializable, OwnableUpgradeable {
             );
             require(selfStake >= amount * RATIO_PRECISION / ratio, "amount bigger than selfstake");
             selfStake -= amount * RATIO_PRECISION / ratio;
-            totalWithdrawnSelfStake += amount * RATIO_PRECISION / ratio;
         } else {
             require(stakes[msg.sender] >= amount * RATIO_PRECISION / ratio, "amount bigger than stake");
             stakes[msg.sender] -= amount * RATIO_PRECISION / ratio;
