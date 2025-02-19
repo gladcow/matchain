@@ -464,14 +464,43 @@ describe("StakingPool", function () {
                     .to.be.revertedWith("amount exceeds available vested amount");
             });
 
-            it("Should track additional stakes during lock period", async function () {
-                const { pool, poolOwner, token } = await loadFixture(deployFixture);
+            it("Should allow withdrawal of rewards and additional stakes during lock period", async function () {
+                const { pool, token, poolOwner } = await loadFixture(deployFixture);
+                // additional stake
+                await token.connect(poolOwner).approve(pool, BigInt(200_000) * BigInt(10 ** 18));
+                await pool.connect(poolOwner).stake(BigInt(200_000) * BigInt(10 ** 18));
+                const availableAfterStake = await pool.getAvailableSelfStake();
 
-                await token.connect(poolOwner).approve(pool, BigInt(500_000) * BigInt(10 ** 18));
-                await pool.connect(poolOwner).stake(BigInt(500_000) * BigInt(10 ** 18));
+                await hre.network.provider.send("hardhat_setBalance", [
+                    token.target,
+                    "0x10000000000000000000000"
+                ]);
+                await hre.network.provider.request({
+                    method: "hardhat_impersonateAccount",
+                    params: [token.target],
+                });
 
-                expect(await pool.currentStake(poolOwner)).to.equal(BigInt(1_500_000) * BigInt(10 ** 18));
-                expect(await pool.getAvailableSelfStake()).to.equal(0);
+                const tokenSigner = await hre.ethers.getSigner(token.target.toString());
+                await pool.connect(tokenSigner).replenish(BigInt(50_000) * BigInt(10 ** 18));
+
+                await hre.network.provider.request({
+                    method: "hardhat_stopImpersonatingAccount",
+                    params: [token.target],
+                });
+
+                // actual available after rewards
+                const actualAvailable = await pool.getAvailableSelfStake();
+                // available increased after rewards
+                expect(actualAvailable).to.be.gt(availableAfterStake);
+                // attempting to withdraw part of available amount
+                const withdrawAmount = actualAvailable / BigInt(2);
+                await expect(pool.connect(poolOwner).unstake(withdrawAmount))
+                    .to.emit(pool, "Unstaked")
+                    .withArgs(poolOwner.address, withdrawAmount);
+
+                // checking remaining available amount
+                const remainingAvailable = await pool.getAvailableSelfStake();
+                expect(remainingAvailable).to.be.lt(actualAvailable);
             });
         });
 
