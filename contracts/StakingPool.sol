@@ -24,21 +24,31 @@ contract StakingPool is Initializable, OwnableUpgradeable {
     PoolOwnership public ownershipNFT;
     MATToken public token;
 
+    // Holds stakes for given address. Stakes is nominated in special units which are equivalent
+    // to the stakes made at the contract creation moment, let's call it shares.
     mapping(address => uint256) private stakes;
+    // Coefficient used to calculate real amounts from the shares.
+    // Current amount = shares * ratio / RATIO_PRECISION
     uint256 private ratio;
+    // Current number of staker. Contract doesn't use it,  it is for information only
     uint256 public stakers;
+    // Total staked amount nominated in shares
     uint256 private totalStakedAmount;
+    // Pending unstake info
     struct Unstake {
-        uint256 amount;
-        uint256 block;
-        uint256 ratio;
+        uint256 amount; // nominated in real current amount
+        uint256 block; // block when unstake was requested (used to process unbonding period)
     }
+    // Holds current unstakes
     mapping(address => Unstake[]) private unstakes;
 
+    // Pool owner stake, nominated in shares
     uint256 private selfStake;
+    // Block of the pool creation
     uint256 public poolCreation;
+    // Pool owner fee, gathered from all stake rewards
     uint256 public fee;
-    uint256 public lastFeeChange; // block when last fee change was made
+    uint256 public lastFeeChange; // block when last fee change was made, used to prevent often fee change
 
     // vesting tracking
     uint256 public initialSelfStakeAmount; // initial amount of self-stake
@@ -170,7 +180,7 @@ contract StakingPool is Initializable, OwnableUpgradeable {
                 stakers--;
             }
         }
-        unstakes[msg.sender].push(Unstake(amount, block.number, ratio));
+        unstakes[msg.sender].push(Unstake(amount, block.number));
         totalStakedAmount -= amount * RATIO_PRECISION / ratio;
         emit Unstaked(msg.sender, amount);
     }
@@ -195,7 +205,7 @@ contract StakingPool is Initializable, OwnableUpgradeable {
                 block.number - unstakes[msg.sender][i].block > UNBONDING_PERIOD
             ) {
                 claimableAmount +=
-                    unstakes[msg.sender][i].amount * unstakes[msg.sender][i].ratio / RATIO_PRECISION;
+                    unstakes[msg.sender][i].amount;
             } else {
                 unstakes[msg.sender][newLength] = unstakes[msg.sender][i];
                 newLength++;

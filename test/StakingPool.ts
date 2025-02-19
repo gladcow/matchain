@@ -285,6 +285,44 @@ describe("StakingPool", function () {
         });
     });
 
+    describe("Claiming Operations", function () {
+        it("Should claim correct amount after reward distribution and unbonding period for claims", async function () {
+            const { pool, token, delegator1 } = await loadFixture(deployFixture);
+
+            await token.transfer(delegator1, BigInt(1_000_000) * BigInt(10**18));
+            await token.connect(delegator1).approve(pool, BigInt(1_000_000) * BigInt(10**18));
+            await pool.connect(delegator1).stake(BigInt(1_000_000) * BigInt(10**18));
+
+            const initialDelegatorStake = await pool.currentStake(delegator1);
+            await hre.network.provider.request({
+                method: "hardhat_impersonateAccount",
+                params: [token.target],
+            });
+            await hre.network.provider.send("hardhat_setBalance", [
+                token.target,
+                "0x100000000000000000",
+            ]);
+            const tokenSigner = await hre.ethers.getSigner(token.target.toString());
+            await pool.connect(tokenSigner).replenish(BigInt(1_000) * BigInt(10 ** 18));
+
+            const finalDelegatorStake = await pool.currentStake(delegator1);
+            // Delegator should get 50% - 10% fee = 45% of rewards
+            expect(BigInt(finalDelegatorStake) - BigInt(initialDelegatorStake)).to.equal(BigInt(450) * BigInt(10 ** 18));
+
+            await pool.connect(delegator1).unstake(finalDelegatorStake);
+
+            const balanceBefore = await token.balanceOf(delegator1);
+            // Should not have received tokens yet
+            expect(balanceBefore).to.equal(0);
+
+            await mine(24 * 60 * 60 * 8);
+
+            // Now claim should work
+            await pool.connect(delegator1).claimUnstakes();
+            expect(await token.balanceOf(delegator1)).to.equal(finalDelegatorStake);
+        });
+    });
+
     describe("Pool Owner Operations", function () {
         it("Should allow owner to change fee within limits", async function () {
             const { pool, poolOwner } = await loadFixture(deployFixture);
