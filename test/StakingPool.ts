@@ -750,6 +750,41 @@ describe("StakingPool", function () {
                 const finalSelfStake = await pool.currentStake(poolOwner);
                 expect(finalSelfStake).to.equal(initialSelfStake - (firstWithdrawal + newAvailable));
             });
+            it("Should handle zero initial stake after complete withdrawal", async function () {
+                const { pool, poolOwner, token } = await loadFixture(deployFixture);
+                await mine(BLOCKS_PER_DAY * MIN_LOCK_PERIOD_DAYS);
+                await mine(BLOCKS_PER_DAY * MIN_VESTING_PERIOD_DAYS);
+
+                const initialSelfStakeAmount = await pool.initialSelfStakeAmount();
+                const initialStake = await pool.currentStake(poolOwner);
+
+                await pool.connect(poolOwner).unstake(initialStake);
+                
+                const stakeAfterWithdrawal = await pool.currentStake(poolOwner);
+                const availableAfterWithdrawal = await pool.getAvailableSelfStake();
+                const totalWithdrawn = await pool.totalWithdrawnSelfStake();
+                
+                const isActiveAfterWithdrawal = await pool.active();
+                
+                expect(stakeAfterWithdrawal).to.equal(0);
+                expect(availableAfterWithdrawal).to.equal(0);
+                expect(totalWithdrawn).to.equal(initialSelfStakeAmount);
+                expect(isActiveAfterWithdrawal).to.be.false;
+                
+                // add new stake
+                const newStakeAmount = BigInt(500_000) * BigInt(10**18);
+       
+                await token.connect(poolOwner).approve(pool, newStakeAmount);
+                await pool.connect(poolOwner).stake(newStakeAmount);
+                
+                const finalStake = await pool.currentStake(poolOwner);
+                const finalAvailable = await pool.getAvailableSelfStake();
+                const isActiveAfterNewStake = await pool.active();
+
+                // all new stake should be immediately available
+                expect(finalStake).to.equal(newStakeAmount);
+                expect(finalAvailable).to.equal(newStakeAmount);
+            });
         });
     });
 });
