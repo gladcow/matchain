@@ -260,7 +260,7 @@ describe("StakingPool", function () {
             await pool.connect(delegator1).stake(BigInt(100_000) * BigInt(10**18));
             await pool.connect(delegator1).unstake(BigInt(50_000) * BigInt(10**18));
 
-            await pool.connect(delegator1).claimUnstakes();
+            await expect(pool.connect(delegator1).claimUnstakes()).to.be.revertedWith("no claimable funds");
             const balanceBefore = await token.balanceOf(delegator1);
 
             // Should not have received tokens yet
