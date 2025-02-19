@@ -52,7 +52,6 @@ contract StakingPool is Initializable, OwnableUpgradeable {
 
     // vesting tracking
     uint256 public initialSelfStakeAmount; // initial amount of self-stake
-    uint256 public totalWithdrawnSelfStake;
     uint256 public initialLockPeriod; // initial period where tokens are fully locked
     uint256 public vestingDuration; // duration over which tokens become available
 
@@ -100,7 +99,6 @@ contract StakingPool is Initializable, OwnableUpgradeable {
         ratio = RATIO_PRECISION;
         fee = DEFAULT_POOL_FEE;
         lastFeeChange = block.number;
-        totalWithdrawnSelfStake = 0;
 
         initialLockPeriod = _lockPeriodInDays * BLOCKS_PER_DAY;
         vestingDuration = _vestingDurationInDays * BLOCKS_PER_DAY;
@@ -172,7 +170,6 @@ contract StakingPool is Initializable, OwnableUpgradeable {
             );
             require(selfStake >= amount * RATIO_PRECISION / ratio, "amount bigger than selfstake");
             selfStake -= amount * RATIO_PRECISION / ratio;
-            totalWithdrawnSelfStake += amount * RATIO_PRECISION / ratio;
         } else {
             require(stakes[msg.sender] >= amount * RATIO_PRECISION / ratio, "amount bigger than stake");
             stakes[msg.sender] -= amount * RATIO_PRECISION / ratio;
@@ -224,24 +221,17 @@ contract StakingPool is Initializable, OwnableUpgradeable {
      * @dev get selfstake available for unstake
      */
     function getAvailableSelfStake() public view returns (uint256) {
-        uint256 blocksSinceCreation = block.number - poolCreation;
+        uint256 blocksSinceCreation = block.number - poolCreation;    
         if (blocksSinceCreation < initialLockPeriod) {
-            return 0;
-        }
-        uint256 vestedBlocks = blocksSinceCreation - initialLockPeriod;
-        if (vestedBlocks >= vestingDuration) {
+            return selfStake > initialSelfStakeAmount ? selfStake - initialSelfStakeAmount : 0;
+        }    
+        if (blocksSinceCreation >= initialLockPeriod + vestingDuration) {
             return selfStake;
-        }
-        // calculate additional stake (not subject to vesting)
-        uint256 additionalStake = selfStake > initialSelfStakeAmount
-            ? selfStake - initialSelfStakeAmount
-            : 0;
-        // vested amount is only calculated from initial stake
-        uint256 totalVestedAmount = (initialSelfStakeAmount * vestedBlocks) / vestingDuration;
-        uint256 availableInitial = totalVestedAmount > totalWithdrawnSelfStake
-            ? totalVestedAmount - totalWithdrawnSelfStake
-            : 0;
-        return availableInitial + additionalStake;
+        }        
+        uint256 vestedBlocks = blocksSinceCreation - initialLockPeriod;
+        uint256 vestedAmount = (initialSelfStakeAmount * vestedBlocks) / vestingDuration;
+
+        return selfStake + vestedAmount - initialSelfStakeAmount;
     }
 
     function getVestingSchedule() public view returns (uint256 lockPeriodDays, uint256 vestingDurationDays)
