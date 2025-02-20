@@ -9,18 +9,21 @@ uint256 constant MIN_POOL_SELFSTAKE = 1_000_000 * 1e18;
 contract MATToken is ERC20Upgradeable {
     uint256 public constant MAX_POOL_NUMBER = 21;
     uint256 public constant BLOCKS_PER_HALVING = 90_000_000;
-    uint256 public constant MAX_SUPPLY = 60_000_000 * 1e18;   // 60M MAT
-    uint256 public constant INITIAL_SUPPLY = 40_000_000 * 1e18; // 40M MAT
+    uint256 public constant MAX_SUPPLY = 100_000_000 * 1e18;
+    uint256 public constant INITIAL_SUPPLY = 40_000_000 * 1e18;
     uint256 public constant REWARD_PER_THREE_BLOCKS = 1e18;    // 1 MAT per 3 blocks
 
     address[] public _pools;
     uint256 public _lastRewardDistributionBlock;
+    uint256 public dust;
+
     address public owner;
     address public poolFactory;
     
     // Halving related state
     uint256 public totalEmitted;
     uint256 public currentHalvingPeriod;
+    uint256 public deploymentBlock;
 
     // reserve some gap for the future upgrades
     uint256[25] private __reserved;
@@ -40,6 +43,7 @@ contract MATToken is ERC20Upgradeable {
     ) public initializer {
         __ERC20_init(_name, _symbol);
         _lastRewardDistributionBlock = block.number;
+        deploymentBlock = block.number;
         owner = _owner;
         poolFactory = _poolFactory;
         _mint(owner, INITIAL_SUPPLY);
@@ -61,8 +65,8 @@ contract MATToken is ERC20Upgradeable {
     /**
     * @dev Returns halving period
     */
-    function getHalvingPeriod(uint256 blockNumber) public pure returns (uint256) {
-        return blockNumber / BLOCKS_PER_HALVING;
+    function getHalvingPeriod(uint256 blockNumber) public view returns (uint256) {
+        return (blockNumber - deploymentBlock) / BLOCKS_PER_HALVING;
     }
 
     /**
@@ -108,22 +112,45 @@ contract MATToken is ERC20Upgradeable {
         
         require(rewardAmount > 0, "No rewards to distribute");
 
-        totalEmitted += rewardAmount;
-
+        // Track total distributed amount
+        uint256 totalDistributed;
         for (uint256 i = 0; i < poolIndex; i++) {
             StakingPool pool = activePools[i];
             // distribute owner reward
             address poolOwner = pool.owner();
-            uint256 amount = rewardAmount / (poolIndex * 2);
-            _mint(poolOwner, amount);
-            
-            // distribute pool reward
-            amount = ((rewardAmount / 2) * pool.totalStake()) / totalStaked;
-            _mint(address(pool), amount);
-            pool.replenish(amount);
-        }
+            uint256 ownerAmount = rewardAmount / (poolIndex * 2);
+            _mint(poolOwner, ownerAmount);
 
+            // distribute pool reward
+            uint256 poolAmount = ((rewardAmount / 2) * pool.totalStake()) / totalStaked;
+            _mint(address(pool), poolAmount);
+            pool.replenish(poolAmount);
+
+            totalDistributed += ownerAmount + poolAmount;
+        }
+        totalEmitted += totalDistributed;
+
+        uint256 dustAmount = totalDistributed <= rewardAmount ? 
+            rewardAmount - totalDistributed : 0;
+        if (dustAmount > 0) {
+            dust += dustAmount;
+        }
         _lastRewardDistributionBlock = block.number;
+    }
+
+    /**
+    * @dev Allows token owner to collect accumulated dust
+    */
+    function claimDust() external {
+        require(msg.sender == owner, "Only owner");
+        require(dust > 0, "No dust");
+        require(totalEmitted + dust <= MAX_SUPPLY, "Max supply exceeded");
+
+        uint256 oldValue = dust;
+        dust = 0;
+        _mint(msg.sender, oldValue);
+        totalEmitted += oldValue;
+
     }
 
     /**

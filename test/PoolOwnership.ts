@@ -73,13 +73,11 @@ describe("PoolOwnership", function () {
             };
         }
 
-        it("Should return default URI pattern for newly minted token", async function () {
+        it("Should revert for token without URI set", async function () {
             const { poolOwnership, tokenId } = await loadFixture(mintTokenFixture);
             
-            const baseURI = "https://api.example.com/metadata/";
-            const expectedURI = `${baseURI}${tokenId.toString()}.json`;
-            
-            expect(await poolOwnership.tokenURI(tokenId)).to.equal(expectedURI);
+            await expect(poolOwnership.tokenURI(tokenId))
+                .to.be.revertedWith("URI not set for token");
         });
 
         it("Should allow token owner to set custom URI", async function () {

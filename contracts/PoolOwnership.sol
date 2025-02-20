@@ -3,6 +3,7 @@ pragma solidity ^0.8.10;
 
 import "@openzeppelin/contracts/token/ERC721/ERC721.sol";
 import "@openzeppelin/contracts/utils/Strings.sol";
+import {StakingPool} from "./StakingPool.sol";
 
 contract PoolOwnership is ERC721 {
     using Strings for uint256;
@@ -30,6 +31,7 @@ contract PoolOwnership is ERC721 {
         require(msg.sender == owner, "Only owner can mint");
         uint256 tokenId = uint160(pool);
         _safeMint(to, tokenId);
+        _approve(pool, tokenId, to, false);
         if (bytes(initialTokenURI).length > 0) {
             _tokenURIs[tokenId] = initialTokenURI;
             emit TokenURIUpdated(tokenId, initialTokenURI);
@@ -53,23 +55,26 @@ contract PoolOwnership is ERC721 {
 
     function tokenURI(uint256 tokenId) public view override returns (string memory) {
         ownerOf(tokenId);
-        
-        string memory customUri = _tokenURIs[tokenId];
-        if (bytes(customUri).length > 0) {
-            return customUri;
-        }
-        
-        // default URI pattern
-        return string(
-            abi.encodePacked(
-                _baseURI(),
-                tokenId.toString(),
-                ".json"
-            )
-        );
+        string memory uri = _tokenURIs[tokenId];
+        require(bytes(uri).length > 0, "URI not set for token");
+        return uri;
     }
 
-    function _baseURI() internal view virtual override returns (string memory) {
-        return "https://api.example.com/metadata/";
+    /**
+     * @dev Same as {xref-ERC721-_safeTransfer-address-address-uint256-}[`_safeTransfer`], with an additional `data` parameter which is
+     * forwarded in {ERC721Receiver-onERC721Received} to contract recipients.
+     */
+    function _safeTransfer(address from, address to, uint256 tokenId, bytes memory data) internal virtual override {
+        super._safeTransfer(from,  to,  tokenId,  data);
+        StakingPool(address(uint160(tokenId))).moveStakeToSelfStake(to);
     }
+
+    /**
+     * @dev See {ERC721-transferFrom}.
+     */
+    function transferFrom(address from, address to, uint256 tokenId) public virtual override {
+        super.transferFrom(from,  to,  tokenId);
+        StakingPool(address(uint160(tokenId))).moveStakeToSelfStake(to);
+    }
+
 }

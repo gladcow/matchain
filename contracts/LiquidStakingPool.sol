@@ -20,7 +20,7 @@ contract LiquidStakingPool is
     uint256 public totalStakedMAT;
 
     // Default duration for unbonding period
-    uint256 public constant UNBONDING_PERIOD = 1000;
+    uint256 public constant UNBONDING_PERIOD = 7 * 24 * 60 * 60;
 
     // Structure to track pending unstake requests
     struct UnstakeRequest {
@@ -172,23 +172,14 @@ contract LiquidStakingPool is
         if (requests.length == 0) revert NoUnstakeRequests();
 
         uint256 totalMATToTransfer = 0;
-        uint256 completedRequests = 0;
-
-        // claim any available unstakes from the staking pool first
-        uint256 initialBalance = matToken.balanceOf(address(this));
-        stakingPool.claimUnstakes();
-        uint256 newBalance = matToken.balanceOf(address(this));
-        require(
-            newBalance >= initialBalance,
-            "Failed to receive unstaked tokens"
-        );
+        uint256 newLength = 0;
 
         // stakingPool's unbonding period
         uint256 poolUnbondingPeriod = stakingPool.UNBONDING_PERIOD();
 
         // process all requests
         for (uint256 i = 0; i < requests.length; i++) {
-            UnstakeRequest memory request = requests[i];
+            UnstakeRequest storage request = requests[i];
             uint256 blocksSinceRequest = block.number - request.requestBlock;
 
             // check if both unbonding periods are satisfied
@@ -198,25 +189,34 @@ contract LiquidStakingPool is
 
             if (lspUnbondingComplete && poolUnbondingComplete) {
                 totalMATToTransfer += request.matAtRequest;
-                completedRequests++;
             } else {
-                break;
+                if (i != newLength) {
+                    requests[newLength] = requests[i];
+                }
+                newLength++;
             }
+        }
+        // remove processed requests
+        while (requests.length > newLength) {
+            requests.pop();
         }
 
         if (totalMATToTransfer == 0) revert UnbondingNotComplete();
 
-        for (uint256 i = 0; i < requests.length - completedRequests; i++) {
-            requests[i] = requests[i + completedRequests];
+        uint256 initialBalance = matToken.balanceOf(address(this));
+        if (hasClaimableUnstakes(address(this))) {
+            stakingPool.claimUnstakes();
+            uint256 newBalance = matToken.balanceOf(address(this));
+            require(
+                newBalance >= initialBalance + totalMATToTransfer,
+                "Insufficient MAT received from StakingPool"
+            );
         }
-        for (uint256 i = 0; i < completedRequests; i++) {
-            requests.pop();
-        }
-
         require(
             matToken.transfer(msg.sender, totalMATToTransfer),
             "MAT transfer failed"
         );
+        emit Unstaked(msg.sender, totalMATToTransfer, totalMATToTransfer);
     }
 
     /**
@@ -248,18 +248,25 @@ contract LiquidStakingPool is
             block.number <
             pendingMigration.unstakeBlock + stakingPool.UNBONDING_PERIOD()
         ) revert UnbondingNotComplete();
-        stakingPool.claimUnstakes();
 
-        stakingPool = StakingPool(pendingMigration.newPool);
+        if (hasClaimableUnstakes(address(this))) {
+            stakingPool.claimUnstakes();
+        }
+
+        // transfer tokens to new pool
+        StakingPool newStakingPool = StakingPool(pendingMigration.newPool);
+        stakingPool = newStakingPool;
         matToken.approve(pendingMigration.newPool, type(uint256).max);
 
-        stakingPool.stake(pendingMigration.amount);
-        totalStakedMAT += pendingMigration.amount;
+        // stake the available funds
+        uint256 availableBalance = matToken.balanceOf(address(this));
+        if (availableBalance > 0) {
+            stakingPool.stake(availableBalance);
+            totalStakedMAT += availableBalance;
+        }
 
-        emit MigrationCompleted(
-            pendingMigration.newPool,
-            pendingMigration.amount
-        );
+        emit MigrationCompleted(pendingMigration.newPool, availableBalance);
+
         delete pendingMigration;
     }
 
@@ -269,7 +276,30 @@ contract LiquidStakingPool is
      */
     function getPendingUnstakes(
         address account
-    ) external view returns (UnstakeRequest[] memory) {
+    ) public view returns (UnstakeRequest[] memory) {
         return unstakeRequests[account];
+    }
+
+    /**
+     * @dev Determines if an address has any unstake requests that have completed the unbonding period
+     * and are ready to be claimed from the Staking Pool contract.
+     * 1. Retrieving all pending unstake requests for the given address
+     * 2. Checking each request to see if enough blocks have passed since the unstake was initiated
+     * 3. Returns true as soon as it finds a single claimable unstake
+     * By checking this before calling stakingPool.claimUnstakes(), we can avoid reverting
+     * transactions and save gas when no unstakes are ready to claim.
+     *
+     * @param staker The address to check for claimable unstakes
+     */
+    function hasClaimableUnstakes(address staker) internal view returns (bool) {
+        StakingPool.Unstake[] memory userUnstakes = stakingPool.pendingUnstakes(
+            staker
+        );
+        for (uint i = 0; i < userUnstakes.length; i++) {
+            if (block.number - userUnstakes[i].block > UNBONDING_PERIOD) {
+                return true;
+            }
+        }
+        return false;
     }
 }

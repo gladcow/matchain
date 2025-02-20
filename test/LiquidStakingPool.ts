@@ -5,12 +5,13 @@ import { expect } from "chai";
 import hre from "hardhat";
 const { ethers, upgrades } = require("hardhat");
 import { LiquidStakingPool, MATToken, StakingPool, StakingPoolFactory } from "../typechain-types";
+import { bigint } from "hardhat/internal/core/params/argumentTypes";
 const { mine } = require("@nomicfoundation/hardhat-network-helpers");
 
 describe("LiquidStakingPool", function () {
     const MIN_LOCK_PERIOD_DAYS = 730;    // 2 years
     const MIN_VESTING_PERIOD_DAYS = 1095; // 3 years
-    const BLOCKS_PER_DAY = 28800;        // 86400 / 3 for BNB Chain
+    const BLOCKS_PER_DAY = 86400;        // 86400 / 3 for BNB Chain
 
     async function deployFixture() {
         const [owner, poolOwner1, poolOwner2, staker1, staker2, ...otherAccounts] = await hre.ethers.getSigners();
@@ -200,7 +201,7 @@ describe("LiquidStakingPool", function () {
 
             await liquidStakingPool.connect(staker1).requestUnstake(ethers.parseEther("50000"));
 
-            await mine(1001);
+            await mine(605000);
 
             const balanceBefore = await token.balanceOf(staker1.address);
             await liquidStakingPool.connect(staker1).claimUnstake();
@@ -229,7 +230,7 @@ describe("LiquidStakingPool", function () {
             expect(requests[2].stMATAmount).to.equal(ethers.parseEther("10000"));
 
             // pass the unbonding period
-            await mine(1001);
+            await mine(605000);
 
             // claiming all unstakes
             const balanceBefore = await token.balanceOf(staker1.address);
@@ -265,7 +266,7 @@ describe("LiquidStakingPool", function () {
             const stMATBalance = await liquidStakingPool.balanceOf(staker1.address);
             await liquidStakingPool.connect(staker1).requestUnstake(stMATBalance);
             expect(await liquidStakingPool.totalSupply()).to.equal(0);
-            await mine(1001);
+            await mine(605000);
             await liquidStakingPool.connect(staker1).claimUnstake();
             expect(await liquidStakingPool.totalStakedMAT()).to.equal(0);
             expect(await liquidStakingPool.totalSupply()).to.equal(0);
@@ -292,7 +293,7 @@ describe("LiquidStakingPool", function () {
 
             await liquidStakingPool.connect(staker1).requestUnstake(unstakeStMATAmount);
 
-            await mine(1001);
+            await mine(605000);
             await liquidStakingPool.connect(staker1).claimUnstake();
 
             const finalMATBalance = await token.balanceOf(staker1.address);
@@ -305,53 +306,37 @@ describe("LiquidStakingPool", function () {
             expect(finalStMATBalance).to.equal(ethers.parseEther("60000")); // Remaining stMAT
         });
         it("Should correctly handle multiple users staking and unstaking at different times", async function () {
-            const { liquidStakingPool, token, staker1, staker2 } = await loadFixture(deployFixture);
-            
+            const { liquidStakingPool, token, staker1, staker2, owner, stakingPool1 } = await loadFixture(deployFixture);
             // First user stakes
             const stakeAmount1 = ethers.parseEther("100000");
             await token.connect(staker1).approve(liquidStakingPool, stakeAmount1);
             await liquidStakingPool.connect(staker1).stake(stakeAmount1);
-            
             await mine(300);
             await token.rewardDistribution();
             const rate1 = await liquidStakingPool.exchangeRate();
-            // console.log("\nRate after first rewards:", ethers.formatEther(rate1));
-            
             // Second user stakes
             const stakeAmount2 = ethers.parseEther("50000");
             await token.connect(staker2).approve(liquidStakingPool, stakeAmount2);
             await liquidStakingPool.connect(staker2).stake(stakeAmount2);
-            
             await mine(300);
             await token.rewardDistribution();
             const rate2 = await liquidStakingPool.exchangeRate();
-            // console.log("Rate after second rewards:", ethers.formatEther(rate2));
-            
             // First user unstakes partial
             const unstakeAmount1 = ethers.parseEther("50000");
             await liquidStakingPool.connect(staker1).requestUnstake(unstakeAmount1);
-            
             await mine(300);
             await token.rewardDistribution();
             const rate3 = await liquidStakingPool.exchangeRate();
-            // console.log("Rate before staker2 unstakes:", ethers.formatEther(rate3));
-            
             // Second user unstakes all
             const staker2Balance = await liquidStakingPool.balanceOf(staker2.address);
             await liquidStakingPool.connect(staker2).requestUnstake(staker2Balance);
-            
-            await mine(1001);
-            
+            await mine(605000);
             await liquidStakingPool.connect(staker1).claimUnstake();
             await liquidStakingPool.connect(staker2).claimUnstake();
-            
-            // We should use rate3 for staker2's expected return
             const expectedReturn1 = (unstakeAmount1 * rate2) / BigInt(1e18);
             const expectedReturn2 = (staker2Balance * rate3) / BigInt(1e18);
-            
             const staker1Return = await token.balanceOf(staker1.address) - (BigInt(1e18) * BigInt(900000));
             const staker2Return = await token.balanceOf(staker2.address) - (BigInt(1e18) * BigInt(450000));
-            
             expect(staker1Return).to.equal(expectedReturn1);
             expect(staker2Return).to.equal(expectedReturn2);
         });
@@ -394,7 +379,7 @@ describe("LiquidStakingPool", function () {
                 .to.be.revertedWithCustomError(liquidStakingPool, "StakingPaused");
 
             // Complete migration
-            await mine(1001);
+            await mine(605000);
             await liquidStakingPool.completeMigration();
 
             // Should be able to stake after migration
@@ -416,7 +401,7 @@ describe("LiquidStakingPool", function () {
             await liquidStakingPool.changeStakingPool(await stakingPool2.getAddress());
 
             // Complete unbonding
-            await mine(1001);
+            await mine(605000);
 
             // Should be able to claim unstake
             await expect(liquidStakingPool.connect(staker1).claimUnstake())
@@ -440,7 +425,7 @@ describe("LiquidStakingPool", function () {
             expect(rateBefore).to.be.gt(ethers.parseEther("1"));
 
             await liquidStakingPool.changeStakingPool(await stakingPool2.getAddress());
-            await mine(1001);
+            await mine(605000);
             await liquidStakingPool.completeMigration();
 
             const rateAfter = await liquidStakingPool.exchangeRate();
