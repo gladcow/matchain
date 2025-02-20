@@ -179,7 +179,7 @@ contract LiquidStakingPool is
 
         // process all requests
         for (uint256 i = 0; i < requests.length; i++) {
-            UnstakeRequest storage request = requests[i];
+            UnstakeRequest memory request = requests[i];
             uint256 blocksSinceRequest = block.number - request.requestBlock;
 
             // check if both unbonding periods are satisfied
