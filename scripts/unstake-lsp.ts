@@ -1,89 +1,56 @@
 import { ethers } from "hardhat";
-import { LiquidStakingPool, MATToken } from "../typechain-types";
+import { LiquidStakingPool } from "../typechain-types";
 
 const CONTRACTS = {
-    matToken: "0x09ca3828e321CC4551866A7b70139E8d97217DA9",
-    lsp: "0xB809D1E210108C3EadCfcBFd8A7a9B2E558f76E1",
+    matToken: "0x0b31C76D82CCC15FbB1667f20F213863A2a9cCeC",
+    lsp: "0x2573d6e6B859875C29c84c4FeDAFa8ee586859C0",
 };
 
-async function claimUnstakes() {
+async function unstakeAndClaim() {
     try {
         if (!process.env.DEMO_ACCOUNT_KEY) {
             throw new Error("DEMO_ACCOUNT_KEY not found in environment");
         }
         const wallet = new ethers.Wallet(process.env.DEMO_ACCOUNT_KEY, ethers.provider);
-        
         const lsp = await ethers.getContractAt("LiquidStakingPool", CONTRACTS.lsp) as LiquidStakingPool;
-        const token = await ethers.getContractAt("MATToken", CONTRACTS.matToken) as MATToken;        
-        const initialMatBalance = await token.balanceOf(wallet.address);
-        console.log("\nInitial MAT Balance:", ethers.formatEther(initialMatBalance));
 
-        // pending unstakes from LSP contract
-        const pendingUnstakes = await lsp.getPendingUnstakes(wallet.address);
-        console.log("\nPending Unstakes in LSP:", pendingUnstakes.length);
-        
-        if (pendingUnstakes.length > 0) {
-            console.log("\nPending Unstake Details:");
-            for (let i = 0; i < pendingUnstakes.length; i++) {
-                const request = pendingUnstakes[i];
-                const currentBlock = await ethers.provider.getBlockNumber();
-                console.log(`Request ${i + 1}:`);
-                console.log(`- stMAT Amount: ${ethers.formatEther(request.stMATAmount)}`);
-                console.log(`- MAT Amount: ${ethers.formatEther(request.matAtRequest)}`);
-                console.log(`- Request Block: ${request.requestBlock}`);
-                console.log(`- Current Block: ${currentBlock}`);
-            }
+        const stMatBalance = await lsp.balanceOf(wallet.address);
+        const exchangeRate = await lsp.exchangeRate();
+        console.log("\nCurrent State:");
+        console.log("stMAT Balance:", ethers.formatEther(stMatBalance));
+        console.log("Exchange Rate:", ethers.formatEther(exchangeRate));
 
-            console.log("\nClaiming unstakes from LSP...");
-            
-            const tx = await lsp.connect(wallet).claimUnstake({
-                gasLimit: 1000000
-            });
-            
-            console.log("Transaction sent:", tx.hash);
-            console.log("Waiting for confirmation...");
-            
-            const receipt = await tx.wait();
-            console.log("\nTransaction confirmed!");
-            console.log("Transaction hash:", receipt?.hash);
-            console.log("Gas used:", receipt?.gasUsed.toString());
+        const unstakeAmount = stMatBalance;
+        console.log("\nUnstaking portion size (stMAT):", ethers.formatEther(unstakeAmount));
 
-            const finalMatBalance = await token.balanceOf(wallet.address);
-            const matReceived = finalMatBalance - initialMatBalance;
-            
-            console.log("\nClaim Results:");
-            console.log("MAT received:", ethers.formatEther(matReceived));
-            console.log("Final MAT Balance:", ethers.formatEther(finalMatBalance));
-        } else {
-            console.log("No pending unstakes found.");
-        }
+        console.log("\nRequesting unstake...");
+        const unstakeTx = await lsp.connect(wallet).requestUnstake(unstakeAmount);
+        console.log("Unstake tx:", unstakeTx.hash);
+        await unstakeTx.wait();
+
+        await new Promise(resolve => setTimeout(resolve, 2000));
+
+        console.log("\nClaiming unstake...");
+        const claimTx = await lsp.connect(wallet).claimUnstake({
+            gasLimit: 1000000
+        });
+        console.log("Claim tx:", claimTx.hash);
+        const claimReceipt = await claimTx.wait();
+
+        const newStMatBalance = await lsp.balanceOf(wallet.address);
+        console.log("\nFinal Results:");
+        console.log("Remaining stMAT Balance:", ethers.formatEther(newStMatBalance));
+        console.log("Successfully unstaked and claimed portion!");
 
     } catch (error) {
-        console.error("\nError Analysis:");
         if (error instanceof Error) {
-            console.error("Error message:", error.message);
-            
-            if ('transaction' in error) {
-                const txError = error as any;
-                console.log("\nTransaction Details:");
-                console.log("From:", txError.transaction?.from);
-                console.log("To:", txError.transaction?.to);
-                console.log("Data:", txError.transaction?.data);
-            }
-
-            if ('receipt' in error) {
-                const receiptError = error as any;
-                console.log("\nReceipt Details:");
-                console.log("Status:", receiptError.receipt?.status);
-                console.log("Gas Used:", receiptError.receipt?.gasUsed.toString());
-            }
+            console.error("\nError details:", error.message);
         }
         throw error;
     }
 }
 
-// Execute
-claimUnstakes()
+unstakeAndClaim()
     .then(() => process.exit(0))
     .catch((error) => {
         console.error(error);

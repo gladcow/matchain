@@ -1,8 +1,8 @@
 import { ethers } from "hardhat";
 
 const CONTRACTS = {
-    matToken: "0x09ca3828e321CC4551866A7b70139E8d97217DA9",
-    lsp: "0xB809D1E210108C3EadCfcBFd8A7a9B2E558f76E1"
+    matToken: "0x0b31C76D82CCC15FbB1667f20F213863A2a9cCeC",
+    lsp: "0x2573d6e6B859875C29c84c4FeDAFa8ee586859C0"
 };
 
 const AMOUNTS = {

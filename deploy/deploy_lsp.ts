@@ -5,8 +5,8 @@ async function main() {
     console.log(`\nNetwork: ${network.name}`);
     console.log("Deploying LSP contract with account:", deployer.address);
 
-    const matTokenAddress = "0x09ca3828e321CC4551866A7b70139E8d97217DA9";
-    const stakingPoolAddress = "0xf830431A956cC6eD98A659d04e9EF71c8Bc38e01";
+    const matTokenAddress = "0x0b31C76D82CCC15FbB1667f20F213863A2a9cCeC";
+    const stakingPoolAddress = "0xd70C82D41652f7E951Be44030AAa706308C69041";
     const ownerAddress = "0xfe8FD71D3e33B480930090b97DaDabd3935D836E";
 
     console.log("\nUsing addresses:");
