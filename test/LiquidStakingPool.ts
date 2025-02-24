@@ -117,7 +117,6 @@ describe("LiquidStakingPool", function () {
                 .withArgs(staker1.address, stakeAmount, stakeAmount);
 
             expect(await liquidStakingPool.balanceOf(staker1.address)).to.equal(stakeAmount);
-            expect(await liquidStakingPool.totalStakedMAT()).to.equal(stakeAmount);
         });
 
         it("Should maintain correct exchange rate after rewards", async function () {
@@ -268,32 +267,62 @@ describe("LiquidStakingPool", function () {
             expect(await liquidStakingPool.totalSupply()).to.equal(0);
             await mine(605000);
             await liquidStakingPool.connect(staker1).claimUnstake();
-            expect(await liquidStakingPool.totalStakedMAT()).to.equal(0);
+            // expect(await liquidStakingPool.totalStakedMAT()).to.equal(0);
             expect(await liquidStakingPool.totalSupply()).to.equal(0);
             expect(await liquidStakingPool.balanceOf(staker1.address)).to.equal(0);
         });
-        it("Should handle unstaking very large amounts without overflow", async function () {
-            const { liquidStakingPool, token, staker1 } = await loadFixture(deployFixture);            
-            const largeStakeAmount = ethers.parseEther("1000000"); //            
-            const balance = await token.balanceOf(staker1.address);
-            if (balance < largeStakeAmount) {
-                const additionalAmount = largeStakeAmount - balance;
-                await token.transfer(staker1.address, additionalAmount);
-            }            
-            await token.connect(staker1).approve(liquidStakingPool, largeStakeAmount);
-            await liquidStakingPool.connect(staker1).stake(largeStakeAmount);            
-            expect(await liquidStakingPool.balanceOf(staker1.address)).to.equal(largeStakeAmount);            
-            const stMATBalance = await liquidStakingPool.balanceOf(staker1.address);
-            console.log("Attempting to unstake full balance:", ethers.formatEther(stMATBalance), "stMAT");            
-            await liquidStakingPool.connect(staker1).requestUnstake(stMATBalance);            
-            const requests = await liquidStakingPool.getPendingUnstakes(staker1.address);
-            expect(requests.length).to.equal(1);
-            expect(requests[0].stMATAmount).to.equal(stMATBalance);            
-            await mine(605000);
-            await liquidStakingPool.connect(staker1).claimUnstake();            
-            expect(await liquidStakingPool.totalSupply()).to.equal(0);
-            expect(await liquidStakingPool.totalStakedMAT()).to.equal(0);
+        it("Should successfully unstake full balance after rewards distribution", async function () {
+            const { liquidStakingPool, token, staker1 } = await loadFixture(deployFixture);
+
+            const initialMatBalance = await token.balanceOf(staker1.address);
+            // console.log("Initial MAT balance:", ethers.formatEther(initialMatBalance));
+
+            const stakeAmount = ethers.parseEther("1000000");
+            await token.connect(staker1).approve(liquidStakingPool, stakeAmount);
+            await liquidStakingPool.connect(staker1).stake(stakeAmount);
+
+            const stakedStMatBalance = await liquidStakingPool.balanceOf(staker1.address);
+            expect(stakedStMatBalance).to.equal(stakeAmount);
+            // console.log("Staked stMAT balance:", ethers.formatEther(stakedStMatBalance));
+
+            await mine(300);
+            await token.rewardDistribution();
+
+            const exchangeRate = await liquidStakingPool.exchangeRate();
+            // console.log("Exchange rate after rewards:", exchangeRate.toString());
+
+            const matAmount = (stakedStMatBalance * exchangeRate) / BigInt(1e18);
+            // console.log("Expected MAT return with rewards:", ethers.formatEther(matAmount));
+
+            await liquidStakingPool.connect(staker1).requestUnstake(stakedStMatBalance);
+
             expect(await liquidStakingPool.balanceOf(staker1.address)).to.equal(0);
+            // console.log("Remaining stMAT balance after unstake request:",
+            //     ethers.formatEther(await liquidStakingPool.balanceOf(staker1.address)));
+
+            await mine(605000);
+
+            const beforeClaimBalance = await token.balanceOf(staker1.address);
+
+            // unstake
+            await liquidStakingPool.connect(staker1).claimUnstake();
+
+            const afterClaimBalance = await token.balanceOf(staker1.address);
+            const actualMatReturned = afterClaimBalance - beforeClaimBalance;
+            // console.log("Actual MAT returned:", ethers.formatEther(actualMatReturned));
+
+            // claimed amount matches expected amount
+            expect(actualMatReturned).to.equal(matAmount);
+
+            // no remaining unstake requests
+            const pendingUnstakes = await liquidStakingPool.getPendingUnstakes(staker1.address);
+            expect(pendingUnstakes.length).to.equal(0);
+
+            // final balances should be initial + rewards
+            const finalMatBalance = await token.balanceOf(staker1.address);
+            expect(finalMatBalance).to.be.gt(initialMatBalance);
+    
+            expect(await liquidStakingPool.totalSupply()).to.equal(0);
         });
     });
 

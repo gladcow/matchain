@@ -17,7 +17,6 @@ contract LiquidStakingPool is
     StakingPool public stakingPool;
 
     // Total amount of MAT tokens currently staked in the delegated pool
-    uint256 public totalStakedMAT;
 
     // Default duration for unbonding period
     uint256 public constant UNBONDING_PERIOD = 7 * 24 * 60 * 60;
@@ -132,7 +131,6 @@ contract LiquidStakingPool is
             "MAT transfer failed"
         );
         stakingPool.stake(amount);
-        totalStakedMAT += amount;
         _mint(msg.sender, stMATAmount);
 
         emit Staked(msg.sender, amount, stMATAmount);
@@ -158,7 +156,6 @@ contract LiquidStakingPool is
 
         // initiates the unbonding in staking pool
         stakingPool.unstake(matAmount);
-        totalStakedMAT -= matAmount;
 
         emit UnstakeRequested(msg.sender, stMATAmount, matAmount);
     }
@@ -262,7 +259,6 @@ contract LiquidStakingPool is
         uint256 availableBalance = matToken.balanceOf(address(this));
         if (availableBalance > 0) {
             stakingPool.stake(availableBalance);
-            totalStakedMAT += availableBalance;
         }
 
         emit MigrationCompleted(pendingMigration.newPool, availableBalance);
