@@ -16,7 +16,7 @@ contract LiquidStakingPool is
     MATToken public matToken;
     StakingPool public stakingPool;
 
-    // Total amount of MAT tokens currently staked in the delegated pool
+    address public governance;
 
     // Default duration for unbonding period
     uint256 public constant UNBONDING_PERIOD = 7 * 24 * 60 * 60;
@@ -58,6 +58,7 @@ contract LiquidStakingPool is
         uint256 amount
     );
     event MigrationCompleted(address indexed newPool, uint256 amount);
+    event GovernanceChanged(address indexed oldGovernance, address indexed newGovernance);
 
     // Errors
     error InsufficientAmount();
@@ -67,6 +68,13 @@ contract LiquidStakingPool is
     error InvalidAddress();
     error NoMigrationPending();
     error StakingPaused();
+    error GovernanceUnauthorizedAccount();
+
+    // Governance modifier
+    modifier onlyGovernance() {
+        require(msg.sender == governance || msg.sender == owner(), GovernanceUnauthorizedAccount());
+        _;
+    }
 
     /**
      * @notice Initializes the liquid staking pool contract
@@ -77,12 +85,14 @@ contract LiquidStakingPool is
     function initialize(
         address _matToken,
         address _stakingPool,
-        address _owner
+        address _owner,
+        address _governance
     ) external initializer {
         if (
             _matToken == address(0) ||
             _stakingPool == address(0) ||
-            _owner == address(0)
+            _owner == address(0) ||
+            _governance == address(0)
         ) revert InvalidAddress();
 
         __ERC20_init("Staked MAT", "stMAT");
@@ -91,6 +101,7 @@ contract LiquidStakingPool is
 
         matToken = MATToken(_matToken);
         stakingPool = StakingPool(_stakingPool);
+        governance = _governance;
 
         // Approve max MAT for the staking pool
         matToken.approve(_stakingPool, type(uint256).max);
@@ -220,7 +231,7 @@ contract LiquidStakingPool is
      * @notice Changes the staking pool (owner only)
      * @param newPool Address of the new staking pool
      */
-    function changeStakingPool(address newPool) external onlyOwner {
+    function changeStakingPool(address newPool) external onlyGovernance {
         if (newPool == address(0)) revert InvalidPool();
         address oldPool = address(stakingPool);
         uint256 currentStake = stakingPool.currentStake(address(this));
@@ -264,6 +275,17 @@ contract LiquidStakingPool is
         emit MigrationCompleted(pendingMigration.newPool, availableBalance);
 
         delete pendingMigration;
+    }
+
+    /**
+     * @notice Sets a new governance address (owner only)
+     * @param _governance New governance address
+     */
+    function setGovernance(address _governance) external onlyOwner {
+        if (_governance == address(0)) revert InvalidAddress();
+        address oldGovernance = governance;
+        governance = _governance;
+        emit GovernanceChanged(oldGovernance, _governance);
     }
 
     /**

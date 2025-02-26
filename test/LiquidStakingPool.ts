@@ -14,7 +14,7 @@ describe("LiquidStakingPool", function () {
     const BLOCKS_PER_DAY = 86400;        // 86400 / 3 for BNB Chain
 
     async function deployFixture() {
-        const [owner, poolOwner1, poolOwner2, staker1, staker2, ...otherAccounts] = await hre.ethers.getSigners();
+        const [owner, poolOwner1, poolOwner2, staker1, staker2, governance, ...otherAccounts] = await hre.ethers.getSigners();
 
         const MATTokenFactory = await hre.ethers.getContractFactory("MATToken");
         const token = (await MATTokenFactory.deploy()) as MATToken;
@@ -67,7 +67,8 @@ describe("LiquidStakingPool", function () {
         const liquidStakingPool = await upgrades.deployProxy(LiquidStakingPoolFactory, [
             await token.getAddress(),
             pool1Address,
-            owner.address
+            owner.address,
+            governance.address  // dummy governance
         ]) as LiquidStakingPool;
 
         // Transfer MAT to stakers for testing
@@ -85,6 +86,7 @@ describe("LiquidStakingPool", function () {
             poolOwner2,
             staker1,
             staker2,
+            governance,
             otherAccounts
         };
     }
@@ -321,7 +323,7 @@ describe("LiquidStakingPool", function () {
             // final balances should be initial + rewards
             const finalMatBalance = await token.balanceOf(staker1.address);
             expect(finalMatBalance).to.be.gt(initialMatBalance);
-    
+
             expect(await liquidStakingPool.totalSupply()).to.equal(0);
         });
     });
@@ -494,13 +496,11 @@ describe("LiquidStakingPool", function () {
 
             await expect(
                 liquidStakingPool.connect(staker1).changeStakingPool(await stakingPool2.getAddress())
-            ).to.be.revertedWithCustomError(liquidStakingPool, "OwnableUnauthorizedAccount")
-                .withArgs(staker1.address);
+            ).to.be.revertedWithCustomError(liquidStakingPool, "GovernanceUnauthorizedAccount");
 
             await expect(
                 liquidStakingPool.connect(staker1).completeMigration()
-            ).to.be.revertedWithCustomError(liquidStakingPool, "OwnableUnauthorizedAccount")
-                .withArgs(staker1.address);
+            ).to.be.revertedWithCustomError(liquidStakingPool, "OwnableUnauthorizedAccount");
         });
         it("Should prevent completing migration before unbonding period", async function () {
             const { liquidStakingPool, token, stakingPool2, staker1 } = await loadFixture(deployFixture);
@@ -537,6 +537,68 @@ describe("LiquidStakingPool", function () {
             // Verify no pending migration
             const migration = await liquidStakingPool.pendingMigration();
             expect(migration.amount).to.equal(0);
+        });
+    });
+    describe("Governance Operations", function () {
+        it("Should initialize with correct governance address", async function () {
+            const { liquidStakingPool, governance } = await loadFixture(deployFixture);
+            expect(await liquidStakingPool.governance()).to.equal(governance.address);
+        });
+
+        it("Should allow owner to change governance address", async function () {
+            const { liquidStakingPool, owner, staker1 } = await loadFixture(deployFixture);
+
+            await expect(liquidStakingPool.connect(owner).setGovernance(staker1.address))
+                .to.emit(liquidStakingPool, "GovernanceChanged")
+                .withArgs(await liquidStakingPool.governance(), staker1.address);
+
+            expect(await liquidStakingPool.governance()).to.equal(staker1.address);
+        });
+
+        it("Should not allow non-owner to change governance address", async function () {
+            const { liquidStakingPool, staker1, staker2 } = await loadFixture(deployFixture);
+
+            await expect(liquidStakingPool.connect(staker1).setGovernance(staker2.address))
+                .to.be.revertedWithCustomError(liquidStakingPool, "OwnableUnauthorizedAccount")
+                .withArgs(staker1.address);
+        });
+
+        it("Should allow governance to change staking pool", async function () {
+            const { liquidStakingPool, governance, stakingPool2 } = await loadFixture(deployFixture);
+
+            const oldPool = await liquidStakingPool.stakingPool();
+            await expect(liquidStakingPool.connect(governance).changeStakingPool(await stakingPool2.getAddress()))
+                .to.emit(liquidStakingPool, "PoolChanged")
+                .withArgs(oldPool, await stakingPool2.getAddress());
+        });
+
+        it("Should allow owner to change staking pool", async function () {
+            const { liquidStakingPool, owner, stakingPool2 } = await loadFixture(deployFixture);
+
+            const oldPool = await liquidStakingPool.stakingPool();
+            await expect(liquidStakingPool.connect(owner).changeStakingPool(await stakingPool2.getAddress()))
+                .to.emit(liquidStakingPool, "PoolChanged")
+                .withArgs(oldPool, await stakingPool2.getAddress());
+        });
+
+        it("Should not allow non-owner or non-governance to change staking pool", async function () {
+            const { liquidStakingPool, staker1, stakingPool2 } = await loadFixture(deployFixture);
+
+            await expect(liquidStakingPool.connect(staker1).changeStakingPool(stakingPool2.getAddress()))
+                .to.be.revertedWithCustomError(liquidStakingPool, "GovernanceUnauthorizedAccount");
+        });
+
+        it("Should handle proper error messages for unauthorized migration operations", async function () {
+            const { liquidStakingPool, stakingPool2, staker1 } = await loadFixture(deployFixture);
+
+            await expect(
+                liquidStakingPool.connect(staker1).changeStakingPool(await stakingPool2.getAddress())
+            ).to.be.revertedWithCustomError(liquidStakingPool, "GovernanceUnauthorizedAccount");
+
+            await expect(
+                liquidStakingPool.connect(staker1).completeMigration()
+            ).to.be.revertedWithCustomError(liquidStakingPool, "OwnableUnauthorizedAccount")
+                .withArgs(staker1.address);
         });
     });
 });
