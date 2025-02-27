@@ -225,13 +225,13 @@ describe("StakingPool", function () {
         it("Should increase totalStaked when owner increases selfstake", async function () {
             const { pool, token, poolOwner } = await loadFixture(deployFixture);
 
-            expect(await pool.totalStake()).to.equal(BigInt(1_000_000) * BigInt(10**18));
-            await token.connect(poolOwner).approve(pool, BigInt(100) * BigInt(10**18));
-            await expect(pool.connect(poolOwner).stake(BigInt(100) * BigInt(10**18)))
+            expect(await pool.totalStake()).to.equal(BigInt(1_000_000) * BigInt(10 ** 18));
+            await token.connect(poolOwner).approve(pool, BigInt(100) * BigInt(10 ** 18));
+            await expect(pool.connect(poolOwner).stake(BigInt(100) * BigInt(10 ** 18)))
                 .to.emit(pool, "Staked")
-                .withArgs(await poolOwner.getAddress(), BigInt(100) * BigInt(10**18));
+                .withArgs(await poolOwner.getAddress(), BigInt(100) * BigInt(10 ** 18));
 
-            expect(await pool.totalStake()).to.equal(BigInt(1_000_100) * BigInt(10**18));
+            expect(await pool.totalStake()).to.equal(BigInt(1_000_100) * BigInt(10 ** 18));
         });
 
     });
@@ -240,25 +240,25 @@ describe("StakingPool", function () {
         it("Should allow delegators to initiate unstaking", async function () {
             const { pool, token, delegator1 } = await loadFixture(deployFixture);
 
-            await token.transfer(delegator1, BigInt(100_000) * BigInt(10**18));
-            await token.connect(delegator1).approve(pool, BigInt(100_000) * BigInt(10**18));
-            await pool.connect(delegator1).stake(BigInt(100_000) * BigInt(10**18));
+            await token.transfer(delegator1, BigInt(100_000) * BigInt(10 ** 18));
+            await token.connect(delegator1).approve(pool, BigInt(100_000) * BigInt(10 ** 18));
+            await pool.connect(delegator1).stake(BigInt(100_000) * BigInt(10 ** 18));
 
-            await expect(pool.connect(delegator1).unstake(BigInt(50_000) * BigInt(10**18)))
+            await expect(pool.connect(delegator1).unstake(BigInt(50_000) * BigInt(10 ** 18)))
                 .to.emit(pool, "Unstaked")
-                .withArgs(delegator1.getAddress(), BigInt(50_000) * BigInt(10**18));
+                .withArgs(delegator1.getAddress(), BigInt(50_000) * BigInt(10 ** 18));
 
             const unstakes = await pool.pendingUnstakes(await delegator1.getAddress());
-            expect(unstakes[0].amount).to.equal(BigInt(50_000) * BigInt(10**18));
+            expect(unstakes[0].amount).to.equal(BigInt(50_000) * BigInt(10 ** 18));
         });
 
         it("Should enforce unbonding period for claims", async function () {
             const { pool, token, delegator1 } = await loadFixture(deployFixture);
 
-            await token.transfer(delegator1, BigInt(100_000) * BigInt(10**18));
-            await token.connect(delegator1).approve(pool, BigInt(100_000) * BigInt(10**18));
-            await pool.connect(delegator1).stake(BigInt(100_000) * BigInt(10**18));
-            await pool.connect(delegator1).unstake(BigInt(50_000) * BigInt(10**18));
+            await token.transfer(delegator1, BigInt(100_000) * BigInt(10 ** 18));
+            await token.connect(delegator1).approve(pool, BigInt(100_000) * BigInt(10 ** 18));
+            await pool.connect(delegator1).stake(BigInt(100_000) * BigInt(10 ** 18));
+            await pool.connect(delegator1).unstake(BigInt(50_000) * BigInt(10 ** 18));
 
             await expect(pool.connect(delegator1).claimUnstakes()).to.be.revertedWith("no claimable funds");
             const balanceBefore = await token.balanceOf(delegator1);
@@ -270,17 +270,17 @@ describe("StakingPool", function () {
 
             // Now claim should work
             await pool.connect(delegator1).claimUnstakes();
-            expect(await token.balanceOf(delegator1)).to.equal(BigInt(50_000) * BigInt(10**18));
+            expect(await token.balanceOf(delegator1)).to.equal(BigInt(50_000) * BigInt(10 ** 18));
         });
 
         it("Should prevent unstaking more than staked amount", async function () {
             const { pool, token, delegator1 } = await loadFixture(deployFixture);
 
-            await token.transfer(delegator1, BigInt(100_000) * BigInt(10**18));
-            await token.connect(delegator1).approve(pool, BigInt(100_000) * BigInt(10**18));
-            await pool.connect(delegator1).stake(BigInt(100_000) * BigInt(10**18));
+            await token.transfer(delegator1, BigInt(100_000) * BigInt(10 ** 18));
+            await token.connect(delegator1).approve(pool, BigInt(100_000) * BigInt(10 ** 18));
+            await pool.connect(delegator1).stake(BigInt(100_000) * BigInt(10 ** 18));
 
-            await expect(pool.connect(delegator1).unstake(BigInt(150_000) * BigInt(10**18)))
+            await expect(pool.connect(delegator1).unstake(BigInt(150_000) * BigInt(10 ** 18)))
                 .to.be.revertedWith("amount bigger than stake");
         });
     });
@@ -289,9 +289,9 @@ describe("StakingPool", function () {
         it("Should claim correct amount after reward distribution and unbonding period for claims", async function () {
             const { pool, token, delegator1 } = await loadFixture(deployFixture);
 
-            await token.transfer(delegator1, BigInt(1_000_000) * BigInt(10**18));
-            await token.connect(delegator1).approve(pool, BigInt(1_000_000) * BigInt(10**18));
-            await pool.connect(delegator1).stake(BigInt(1_000_000) * BigInt(10**18));
+            await token.transfer(delegator1, BigInt(1_000_000) * BigInt(10 ** 18));
+            await token.connect(delegator1).approve(pool, BigInt(1_000_000) * BigInt(10 ** 18));
+            await pool.connect(delegator1).stake(BigInt(1_000_000) * BigInt(10 ** 18));
 
             const initialDelegatorStake = await pool.currentStake(delegator1);
             await hre.network.provider.request({
@@ -634,50 +634,50 @@ describe("StakingPool", function () {
                 const { pool, poolOwner } = await loadFixture(deployFixture);
                 const initialSelfStake = await pool.initialSelfStakeAmount();
                 const initialStake = await pool.currentStake(poolOwner);
-                
+
                 await mine(BLOCKS_PER_DAY * MIN_LOCK_PERIOD_DAYS);
                 const vestingStartBlock = await ethers.provider.getBlockNumber();
-                
+
                 const halfVesting = Math.floor(MIN_VESTING_PERIOD_DAYS * 0.5);
                 await mine(BLOCKS_PER_DAY * halfVesting);
-                
+
                 const firstAvailable = await pool.getAvailableSelfStake();
                 const firstWithdrawal = firstAvailable / BigInt(2);
-                
+
                 await pool.connect(poolOwner).unstake(firstWithdrawal);
-                
+
                 await mine(BLOCKS_PER_DAY * Math.floor(MIN_VESTING_PERIOD_DAYS * 0.25));
                 const currentBlock = await ethers.provider.getBlockNumber();
                 const vestedBlocks = currentBlock - vestingStartBlock;
                 const vestingDuration = BLOCKS_PER_DAY * MIN_VESTING_PERIOD_DAYS;
-                
+
                 const stakeAfterFirstWithdrawal = await pool.currentStake(poolOwner);
-                
+
                 const vestedAmount = (initialSelfStake * BigInt(vestedBlocks)) / BigInt(vestingDuration);
                 const expectedAvailable = stakeAfterFirstWithdrawal + vestedAmount - initialSelfStake;
-                
+
                 const actualAvailable = await pool.getAvailableSelfStake();
                 expect(actualAvailable).to.be.closeTo(
                     expectedAvailable,
-                    BigInt(10000) * BigInt(10**18)
+                    BigInt(10000) * BigInt(10 ** 18)
                 );
-                
+
                 await pool.connect(poolOwner).unstake(actualAvailable);
-                
+
                 const finalStake = await pool.currentStake(poolOwner);
                 const expectedFinalStake = stakeAfterFirstWithdrawal - actualAvailable;
                 expect(finalStake).to.be.closeTo(
                     expectedFinalStake,
-                    BigInt(1000) * BigInt(10**18)
+                    BigInt(1000) * BigInt(10 ** 18)
                 );
             });
             it("Should properly account for additional stake after partial withdrawal", async function () {
                 const { pool, poolOwner, token } = await loadFixture(deployFixture);
-                
+
                 // 30% into vesting period
                 await mine(BLOCKS_PER_DAY * MIN_LOCK_PERIOD_DAYS);
                 await mine(BLOCKS_PER_DAY * Math.floor(MIN_VESTING_PERIOD_DAYS * 0.3));
-                
+
                 // initial states
                 const initialAvailable = await pool.getAvailableSelfStake();
                 const initialTotalStake = await pool.currentStake(poolOwner);
@@ -685,35 +685,173 @@ describe("StakingPool", function () {
                 // console.log("Initial total stake:", ethers.formatEther(initialTotalStake), "MAT");
                 // console.log("Initial total withdrawn:", ethers.formatEther(await pool.totalWithdrawnSelfStake()), "MAT");
                 // console.log("Initial self stake amount:", ethers.formatEther(await pool.initialSelfStakeAmount()), "MAT");
-                
+
                 // withdrawing half of available
                 const withdrawAmount = initialAvailable / BigInt(2);
                 // console.log("Withdrawing:", ethers.formatEther(withdrawAmount), "MAT");
                 await pool.connect(poolOwner).unstake(withdrawAmount);
-                
+
                 // const stakeAfterWithdraw = await pool.currentStake(poolOwner);
                 // const availableAfterWithdraw = await pool.getAvailableSelfStake();
                 // const totalWithdrawn = await pool.totalWithdrawnSelfStake();
                 // console.log("Total stake after withdraw:", ethers.formatEther(stakeAfterWithdraw), "MAT");
                 // console.log("Available after withdraw:", ethers.formatEther(availableAfterWithdraw), "MAT");
                 // console.log("Total withdrawn:", ethers.formatEther(totalWithdrawn), "MAT");
-                
+
                 // adding new stake (more than was withdrawn)
                 const newStakeAmount = withdrawAmount * BigInt(2);
                 // console.log("Adding new stake:", ethers.formatEther(newStakeAmount), "MAT");
                 await token.connect(poolOwner).approve(pool, newStakeAmount);
                 await pool.connect(poolOwner).stake(newStakeAmount);
-                
+
                 const finalStake = await pool.currentStake(poolOwner);
                 const availableAfterNewStake = await pool.getAvailableSelfStake();
                 // console.log("\n=== FINAL STATE ===");
                 // console.log("Final total stake:", ethers.formatEther(finalStake), "MAT");
-                console.log("Available after new stake:", ethers.formatEther(availableAfterNewStake), "MAT");
-                
+                // console.log("Available after new stake:", ethers.formatEther(availableAfterNewStake), "MAT");
+
                 const expectedMinimumAvailable = initialAvailable - withdrawAmount + newStakeAmount;
-                console.log("Expected minimum available:", ethers.formatEther(expectedMinimumAvailable), "MAT");
-                
+                // console.log("Expected minimum available:", ethers.formatEther(expectedMinimumAvailable), "MAT");
+
                 expect(availableAfterNewStake).to.be.gte(expectedMinimumAvailable);
+            });
+        });
+        describe("Underflow Prevention in getAvailableSelfStake", function () {
+            it("Should not underflow when partially withdrawing during vesting period", async function () {
+                const { pool, poolOwner } = await loadFixture(deployFixture);
+                await mine(BLOCKS_PER_DAY * MIN_LOCK_PERIOD_DAYS);
+                await mine(BLOCKS_PER_DAY * Math.floor(MIN_VESTING_PERIOD_DAYS * 0.3));
+                const availableAt30Percent = await pool.getAvailableSelfStake();
+
+                const withdrawAmount = (availableAt30Percent * BigInt(90)) / BigInt(100);
+                await pool.connect(poolOwner).unstake(withdrawAmount);
+
+                const stakeAfterWithdrawal = await pool.currentStake(poolOwner);
+
+                // another 10% into vesting period (now at 40% total)
+                await mine(BLOCKS_PER_DAY * Math.floor(MIN_VESTING_PERIOD_DAYS * 0.1));
+
+                const availableAt40Percent = await pool.getAvailableSelfStake();
+
+                // it should be: (40% vested of initialSelfStakeAmount) - already withdrawn amount
+                const initialSelfStakeAmount = await pool.initialSelfStakeAmount();
+                const expectedVestedTotal = (initialSelfStakeAmount * BigInt(40)) / BigInt(100);
+                const expectedAvailable = stakeAfterWithdrawal > (initialSelfStakeAmount - expectedVestedTotal)
+                    ? stakeAfterWithdrawal - (initialSelfStakeAmount - expectedVestedTotal)
+                    : BigInt(0);
+
+
+                expect(availableAt40Percent).to.be.closeTo(
+                    expectedAvailable,
+                    BigInt(5000) * BigInt(10 ** 18) // Tolerance for block timing differences
+                );
+
+                if (availableAt40Percent > 0) {
+                    await expect(pool.connect(poolOwner).unstake(availableAt40Percent))
+                        .to.emit(pool, "Unstaked")
+                        .withArgs(poolOwner.address, availableAt40Percent);
+                }
+            });
+
+            it("Should handle near-complete withdrawal during vesting without underflow", async function () {
+                const { pool, poolOwner } = await loadFixture(deployFixture);
+                await mine(BLOCKS_PER_DAY * MIN_LOCK_PERIOD_DAYS);
+                await mine(BLOCKS_PER_DAY * Math.floor(MIN_VESTING_PERIOD_DAYS * 0.5));
+                const availableAt50Percent = await pool.getAvailableSelfStake();
+
+                const withdrawAmount = (availableAt50Percent * BigInt(99)) / BigInt(100);
+                await pool.connect(poolOwner).unstake(withdrawAmount);
+
+                // a little further into vesting (51%)
+                await mine(BLOCKS_PER_DAY * Math.floor(MIN_VESTING_PERIOD_DAYS * 0.01));
+
+                // selfStake + small_new_vested_amount < initialSelfStakeAmount
+                const availableAt51Percent = await pool.getAvailableSelfStake();
+
+                if (availableAt51Percent > 0) {
+                    await expect(pool.connect(poolOwner).unstake(availableAt51Percent))
+                        .to.emit(pool, "Unstaked")
+                        .withArgs(poolOwner.address, availableAt51Percent);
+                }
+
+                const finalStake = await pool.currentStake(poolOwner);
+                const expectedFinalStake = BigInt(1_000_000) * BigInt(10 ** 18) - withdrawAmount - availableAt51Percent;
+
+                expect(finalStake).to.be.closeTo(
+                    expectedFinalStake,
+                    BigInt(1000) * BigInt(10 ** 18)
+                );
+            });
+
+            it("Should return 0 when available amount would be negative", async function () {
+                const { pool, poolOwner } = await loadFixture(deployFixture);
+                await mine(BLOCKS_PER_DAY * MIN_LOCK_PERIOD_DAYS);
+                await mine(BLOCKS_PER_DAY * Math.floor(MIN_VESTING_PERIOD_DAYS * 0.2));
+                const availableAmount = await pool.getAvailableSelfStake();
+                await pool.connect(poolOwner).unstake(availableAmount);
+
+                // proceed again only 1% more into vesting
+                await mine(BLOCKS_PER_DAY * Math.floor(MIN_VESTING_PERIOD_DAYS * 0.01));
+                const currentAvailable = await pool.getAvailableSelfStake();
+                expect(currentAvailable).to.be.gte(0); // available shouldn't underflow
+
+                const initialSelfStakeAmount = await pool.initialSelfStakeAmount();
+                const currentSelfStake = await pool.currentStake(poolOwner);
+                const vestedPercent = BigInt(21); // 20% + 1%
+                const vestedAmount = (initialSelfStakeAmount * vestedPercent) / BigInt(100);
+                if (currentSelfStake + vestedAmount < initialSelfStakeAmount) {
+                    expect(currentAvailable).to.equal(0);
+                }
+            });
+            it("Should handle extreme underflow scenario", async function () {
+                const { pool, poolOwner } = await loadFixture(deployFixture);
+                const initialSelfStakeAmount = await pool.initialSelfStakeAmount();
+                // console.log("Initial self-stake amount:", ethers.formatEther(initialSelfStakeAmount), "MAT");
+
+                await mine(BLOCKS_PER_DAY * MIN_LOCK_PERIOD_DAYS);
+
+                await mine(BLOCKS_PER_DAY * Math.floor(MIN_VESTING_PERIOD_DAYS * 0.2));
+                const availableAmount = await pool.getAvailableSelfStake();
+                // console.log("Available at 20% vesting:", ethers.formatEther(availableAmount), "MAT");
+
+                // Withdraw all available
+                await pool.connect(poolOwner).unstake(availableAmount);
+                const selfStakeAfterWithdrawal = await pool.currentStake(poolOwner);
+                // console.log("Self-stake after withdrawal:", ethers.formatEther(selfStakeAfterWithdrawal), "MAT");
+
+                // move small additional vesting - just a few blocks
+                await mine(100);
+
+                const smallVestedBlocks = 100;
+                const totalVestingBlocks = BLOCKS_PER_DAY * MIN_VESTING_PERIOD_DAYS;
+                const tinyVestingPercent = (BigInt(smallVestedBlocks) * BigInt(100)) / BigInt(totalVestingBlocks);
+                // console.log("Tiny additional vesting:", tinyVestingPercent.toString(), "%");
+
+                // check tiny additional vested amount
+                const additionalVested = (initialSelfStakeAmount * BigInt(smallVestedBlocks)) / BigInt(totalVestingBlocks);
+                // console.log("Additional vested amount:", ethers.formatEther(additionalVested), "MAT");
+
+                // // check if original legacy code would underflow
+                // const wouldUnderflow = selfStakeAfterWithdrawal + additionalVested < initialSelfStakeAmount;
+                // if (wouldUnderflow) {
+                //     console.log("Original formula (if no underflow protection):");
+                //     console.log(`  ${ethers.formatEther(selfStakeAfterWithdrawal)} + ${ethers.formatEther(additionalVested)} - ${ethers.formatEther(initialSelfStakeAmount)} = UNDERFLOW ERROR`);
+                // }
+
+                // result from currently fixed function with underflow protection
+                const fixedResult = await pool.getAvailableSelfStake();
+                // console.log("\n=== FIXED RESULT ===");
+                // console.log("Available with fixed formula:", ethers.formatEther(fixedResult), "MAT");
+
+                // EXPECTATION: We should get approximately the small additional vested amount
+                expect(fixedResult).to.be.closeTo(additionalVested, BigInt(1e17)); // Allow ~0.1 MAT difference
+
+                // important: confirm we can withdraw this amount without error
+                if (fixedResult > 0) {
+                    await expect(pool.connect(poolOwner).unstake(fixedResult))
+                        .to.emit(pool, "Unstaked")
+                        .withArgs(poolOwner.address, fixedResult);
+                }
             });
         });
         describe("Daily Vesting Rate", function () {
@@ -727,12 +865,12 @@ describe("StakingPool", function () {
             });
 
             it("Should return constant rate during vesting period regardless of withdrawals", async function () {
-                const { pool, poolOwner } = await loadFixture(deployFixture);                
-                await mine(BLOCKS_PER_DAY * MIN_LOCK_PERIOD_DAYS);    
+                const { pool, poolOwner } = await loadFixture(deployFixture);
+                await mine(BLOCKS_PER_DAY * MIN_LOCK_PERIOD_DAYS);
                 const initialRate = await pool.getDailyVestingRate();
                 // console.log("Initial daily rate:", ethers.formatEther(initialRate), "MAT/day");
                 // expected: 1M tokens over 1095 days ≈ 913.24 tokens per day
-                const expectedDailyRate = (BigInt(1_000_000) * BigInt(10**18)) / BigInt(MIN_VESTING_PERIOD_DAYS);
+                const expectedDailyRate = (BigInt(1_000_000) * BigInt(10 ** 18)) / BigInt(MIN_VESTING_PERIOD_DAYS);
                 // console.log("Expected daily rate:", ethers.formatEther(expectedDailyRate), "MAT/day");
                 expect(initialRate).to.equal(expectedDailyRate);
                 // moving to 50% vesting and withdraw some tokens
@@ -780,23 +918,23 @@ describe("StakingPool", function () {
 
             it("Should handle additional stakes after vesting period", async function () {
                 const { pool, poolOwner, token } = await loadFixture(deployFixture);
-                
+
                 const initialSelfStakeAmount = await pool.initialSelfStakeAmount();
                 const initialStake = await pool.currentStake(poolOwner);
-                
+
                 await mine(BLOCKS_PER_DAY * (MIN_LOCK_PERIOD_DAYS + MIN_VESTING_PERIOD_DAYS));
-                
+
                 const availableBeforeAddingMore = await pool.getAvailableSelfStake();
                 expect(availableBeforeAddingMore).to.equal(initialStake);
-                
+
                 // Add more stake
                 const additionalStake = BigInt(500_000) * BigInt(10 ** 18);
                 await token.connect(poolOwner).approve(pool, additionalStake);
                 await pool.connect(poolOwner).stake(additionalStake);
-                
+
                 const finalStake = await pool.currentStake(poolOwner);
                 expect(finalStake).to.equal(initialStake + additionalStake);
-                
+
                 // After full vesting + additional stake, everything should be available
                 const available = await pool.getAvailableSelfStake();
                 expect(available).to.equal(finalStake);
@@ -847,38 +985,38 @@ describe("StakingPool", function () {
             });
             it("Should handle zero initial stake after complete withdrawal", async function () {
                 const { pool, poolOwner, token } = await loadFixture(deployFixture);
-                
+
                 // Fast forward to post-vesting period
                 await mine(BLOCKS_PER_DAY * MIN_LOCK_PERIOD_DAYS);
                 await mine(BLOCKS_PER_DAY * MIN_VESTING_PERIOD_DAYS);
-                
+
                 const initialSelfStakeAmount = await pool.initialSelfStakeAmount();
                 const initialStake = await pool.currentStake(poolOwner);
-                
+
                 await pool.connect(poolOwner).unstake(initialStake);
-                
+
                 const stakeAfterWithdrawal = await pool.currentStake(poolOwner);
                 const availableAfterWithdrawal = await pool.getAvailableSelfStake();
                 const isActiveAfterWithdrawal = await pool.active();
-                
+
                 expect(stakeAfterWithdrawal).to.equal(0);
                 expect(availableAfterWithdrawal).to.equal(0);
                 expect(isActiveAfterWithdrawal).to.be.false;
-                
+
                 // add new stake
-                const newStakeAmount = BigInt(500_000) * BigInt(10**18);
+                const newStakeAmount = BigInt(500_000) * BigInt(10 ** 18);
                 await token.connect(poolOwner).approve(pool, newStakeAmount);
                 await pool.connect(poolOwner).stake(newStakeAmount);
-                
+
                 const finalStake = await pool.currentStake(poolOwner);
                 const finalAvailable = await pool.getAvailableSelfStake();
                 const isActiveAfterNewStake = await pool.active();
-                
+
                 // all new stake should be immediately available
                 expect(finalStake).to.equal(newStakeAmount);
                 expect(finalAvailable).to.equal(newStakeAmount);
-                
-                if (newStakeAmount >= BigInt(1_000_000) * BigInt(10**18)) {
+
+                if (newStakeAmount >= BigInt(1_000_000) * BigInt(10 ** 18)) {
                     expect(isActiveAfterNewStake).to.be.true;
                 } else {
                     expect(isActiveAfterNewStake).to.be.false;
