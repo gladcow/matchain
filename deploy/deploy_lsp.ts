@@ -5,9 +5,13 @@ async function main() {
     console.log(`\nNetwork: ${network.name}`);
     console.log("Deploying LSP contract with account:", deployer.address);
 
-    const matTokenAddress = "0x0b31C76D82CCC15FbB1667f20F213863A2a9cCeC";
-    const stakingPoolAddress = "0xd70C82D41652f7E951Be44030AAa706308C69041";
+    const matTokenAddress = "0x971fE8DFeBc95D5DB96f32A9242D240D1a876Bb9";
+    const stakingPoolAddress = "0xB576E2b8a94dad427B70Ba2dd7604C22429E06a7";
     const ownerAddress = "0xfe8FD71D3e33B480930090b97DaDabd3935D836E";
+
+    // For now, set governance to be the same as the owner
+    // This can be updated later via setGovernance
+    const governanceAddress = ownerAddress;
 
     console.log("\nUsing addresses:");
     console.log("MAT Token:", matTokenAddress);
@@ -37,7 +41,8 @@ async function main() {
         [
             matTokenAddress,
             stakingPoolAddress,
-            ownerAddress
+            ownerAddress,
+            governanceAddress
         ],
         {
             initializer: 'initialize',
