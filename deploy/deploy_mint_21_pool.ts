@@ -84,9 +84,7 @@ async function deployAll() {
         await txApprove.wait();
         const tx = await poolFactory.connect(initialOwner).mintPool(
             poolOwner.address, POOL_METADATA[i], 365 * 3, 365 * 3);
-        console.log(1);
         const txReceipt = await tx.wait();
-        console.log(2);
         const poolAddress = ethers.getAddress(
             "0x" + BigInt(txReceipt?.logs[5].data!).toString(16).padStart(40, '0')
         );
