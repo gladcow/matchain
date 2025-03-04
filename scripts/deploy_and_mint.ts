@@ -143,7 +143,7 @@ async function mintPool() {
 
     // Verify pool contract
     const pool = await ethers.getContractAt("StakingPool", poolAddress);
-    const selfStake = await pool.selfStake();
+    const initialSelfStakeAmount = await pool.initialSelfStakeAmount();
     const isActive = await pool.active();
 
     console.log("\nPool Creation Summary:");
@@ -152,7 +152,7 @@ async function mintPool() {
     console.log("NFT Contract:", DEPLOYED.nft);
     console.log("NFT Token ID:", nftTokenId.toString());
     console.log("Pool Owner:", poolOwnerAddress);
-    console.log("Self Stake:", ethers.formatEther(selfStake), "MAT");
+    console.log("Initial Self Stake:", ethers.formatEther(initialSelfStakeAmount), "MAT");
     console.log("Pool Active:", isActive);
 
     console.log("\nTo import NFT to MetaMask:");
