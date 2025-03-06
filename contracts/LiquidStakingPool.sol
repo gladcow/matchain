@@ -156,7 +156,7 @@ contract LiquidStakingPool is
      * @notice Returns the current exchange rate without updating state
      * @return Rate where 1e18 = 1:1
      */
-    function getExchangeRateView() public view returns (uint256) {
+    function getExchangeRate() public view returns (uint256) {
         if (totalSupply() == 0) return 1e18; // Initial 1:1 ratio
         uint256 currentMATBalance = stakingPool.currentStake(address(this));        
         uint256 pendingFees = 0;

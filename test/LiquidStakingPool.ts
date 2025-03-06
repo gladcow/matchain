@@ -104,7 +104,7 @@ describe("LiquidStakingPool", function () {
 
         it("Should start with 1:1 exchange rate", async function () {
             const { liquidStakingPool } = await loadFixture(deployFixture);
-            expect(await liquidStakingPool.getExchangeRateView()).to.equal(ethers.parseEther("1"));
+            expect(await liquidStakingPool.getExchangeRate()).to.equal(ethers.parseEther("1"));
         });
     });
 
@@ -139,7 +139,7 @@ describe("LiquidStakingPool", function () {
             const expectedFees = (rewards * feeRate) / BigInt(10000);
             const effectiveBalance = totalMAT - expectedFees;
             const expectedRate = (effectiveBalance * BigInt(1e18)) / totalStMAT;
-            const actualRate = await liquidStakingPool.getExchangeRateView();
+            const actualRate = await liquidStakingPool.getExchangeRate();
             const difference = expectedRate > actualRate
                 ? expectedRate - actualRate
                 : actualRate - expectedRate;
@@ -159,7 +159,7 @@ describe("LiquidStakingPool", function () {
             await token.rewardDistribution();
 
             // Get exact exchange rate after rewards
-            const currentRate = await liquidStakingPool.getExchangeRateView();
+            const currentRate = await liquidStakingPool.getExchangeRate();
             // console.log("Current exchange rate:", currentRate.toString());
 
             // Calculate expected stMAT amount precisely
@@ -206,7 +206,7 @@ describe("LiquidStakingPool", function () {
             await mine(300);
             await token.rewardDistribution();
 
-            const rateAtUnstake = await liquidStakingPool.getExchangeRateView();
+            const rateAtUnstake = await liquidStakingPool.getExchangeRate();
             expect(rateAtUnstake).to.be.gt(ethers.parseEther("1"));
 
             await liquidStakingPool.connect(staker1).requestUnstake(ethers.parseEther("50000"));
@@ -299,10 +299,10 @@ describe("LiquidStakingPool", function () {
             await mine(300);
             await token.rewardDistribution();
 
-            const getExchangeRateView = await liquidStakingPool.getExchangeRateView();
-            // console.log("Exchange rate after rewards:", getExchangeRateView.toString());
+            const getExchangeRate = await liquidStakingPool.getExchangeRate();
+            // console.log("Exchange rate after rewards:", getExchangeRate.toString());
 
-            const matAmount = (stakedStMatBalance * getExchangeRateView) / BigInt(1e18);
+            const matAmount = (stakedStMatBalance * getExchangeRate) / BigInt(1e18);
             // console.log("Expected MAT return with rewards:", ethers.formatEther(matAmount));
 
             await liquidStakingPool.connect(staker1).requestUnstake(stakedStMatBalance);
@@ -351,7 +351,7 @@ describe("LiquidStakingPool", function () {
             await token.rewardDistribution();
 
             const unstakeStMATAmount = ethers.parseEther("40000");
-            const currentExchangeRate = await liquidStakingPool.getExchangeRateView();
+            const currentExchangeRate = await liquidStakingPool.getExchangeRate();
             const expectedMATReturn = (unstakeStMATAmount * currentExchangeRate) / BigInt(1e18);
 
             await liquidStakingPool.connect(staker1).requestUnstake(unstakeStMATAmount);
@@ -376,20 +376,20 @@ describe("LiquidStakingPool", function () {
             await liquidStakingPool.connect(staker1).stake(stakeAmount1);
             await mine(300);
             await token.rewardDistribution();
-            const rate1 = await liquidStakingPool.getExchangeRateView();
+            const rate1 = await liquidStakingPool.getExchangeRate();
             // Second user stakes
             const stakeAmount2 = ethers.parseEther("50000");
             await token.connect(staker2).approve(liquidStakingPool, stakeAmount2);
             await liquidStakingPool.connect(staker2).stake(stakeAmount2);
             await mine(300);
             await token.rewardDistribution();
-            const rate2 = await liquidStakingPool.getExchangeRateView();
+            const rate2 = await liquidStakingPool.getExchangeRate();
             // First user unstakes partial
             const unstakeAmount1 = ethers.parseEther("50000");
             await liquidStakingPool.connect(staker1).requestUnstake(unstakeAmount1);
             await mine(300);
             await token.rewardDistribution();
-            const rate3 = await liquidStakingPool.getExchangeRateView();
+            const rate3 = await liquidStakingPool.getExchangeRate();
             // Second user unstakes all
             const staker2Balance = await liquidStakingPool.balanceOf(staker2.address);
             await liquidStakingPool.connect(staker2).requestUnstake(staker2Balance);
@@ -484,14 +484,14 @@ describe("LiquidStakingPool", function () {
             await mine(300);
             await token.rewardDistribution();
 
-            const rateBefore = await liquidStakingPool.getExchangeRateView();
+            const rateBefore = await liquidStakingPool.getExchangeRate();
             expect(rateBefore).to.be.gt(ethers.parseEther("1"));
 
             await liquidStakingPool.changeStakingPool(await stakingPool2.getAddress());
             await mine(605000);
             await liquidStakingPool.completeMigration();
 
-            const rateAfter = await liquidStakingPool.getExchangeRateView();
+            const rateAfter = await liquidStakingPool.getExchangeRate();
             expect(rateAfter).to.equal(rateBefore);
 
             await token.connect(staker2).approve(liquidStakingPool, ethers.parseEther("110000"));
@@ -702,11 +702,11 @@ describe("LiquidStakingPool", function () {
 
             const totalBalance = await liquidStakingPool.getTotalMATBalance();
 
-            const viewRateBefore = await liquidStakingPool.getExchangeRateView();
+            const viewRateBefore = await liquidStakingPool.getExchangeRate();
 
             await liquidStakingPool.exchangeRate();
 
-            const viewRateAfter = await liquidStakingPool.getExchangeRateView();
+            const viewRateAfter = await liquidStakingPool.getExchangeRate();
 
             // fees should now be collected, so verifying if they affected the exchange rate
             const fees = await liquidStakingPool.accumulatedFees();
@@ -865,7 +865,7 @@ describe("LiquidStakingPool", function () {
         });
         it("Should preserve accumulated fees during pool migration", async function () {
             const { liquidStakingPool, token, stakingPool1, stakingPool2, staker1, governance, owner } = await loadFixture(deployFixture);
-            // console.log(`Initial exchange rate: ${ethers.formatEther(await liquidStakingPool.getExchangeRateView())}`);
+            // console.log(`Initial exchange rate: ${ethers.formatEther(await liquidStakingPool.getExchangeRate())}`);
             // console.log(`Initial accumulated fees: ${ethers.formatEther(await liquidStakingPool.accumulatedFees())}`);
             // console.log(`Initial fee rate: ${await liquidStakingPool.lspFee()} basis points (${(await liquidStakingPool.lspFee()) / BigInt(100)}%)`);
             // console.log(`Initial staking pool: ${await liquidStakingPool.stakingPool()}`);
@@ -891,7 +891,7 @@ describe("LiquidStakingPool", function () {
             // console.log(`Rewards generated: ${ethers.formatEther(rewardsGenerated)}`);
 
             // Collect fees
-            // console.log(`Exchange rate before fee collection: ${ethers.formatEther(await liquidStakingPool.getExchangeRateView())}`);
+            // console.log(`Exchange rate before fee collection: ${ethers.formatEther(await liquidStakingPool.getExchangeRate())}`);
             await liquidStakingPool.exchangeRate();
 
             // Verify fee collection
@@ -960,7 +960,7 @@ describe("LiquidStakingPool", function () {
             expect(withdrawnAmount).to.equal(accumulatedFeesBeforeMigration); // Withdrawn amount should match the pre-migration fees
 
             // Ensure exchange rate is correct after migration and fee withdrawal
-            const finalExchangeRate = await liquidStakingPool.getExchangeRateView();
+            const finalExchangeRate = await liquidStakingPool.getExchangeRate();
             // console.log(`Final exchange rate: ${ethers.formatEther(finalExchangeRate)}`);
 
             // Generate new rewards in new pool
@@ -1031,7 +1031,7 @@ describe("LiquidStakingPool", function () {
 
             const secondStakeAmount = ethers.parseEther("500000");
             await token.connect(staker2).approve(liquidStakingPool, secondStakeAmount);
-            const exchangeRateBeforeStake = await liquidStakingPool.getExchangeRateView();
+            const exchangeRateBeforeStake = await liquidStakingPool.getExchangeRate();
             await liquidStakingPool.connect(staker2).stake(secondStakeAmount);
             const expectedStMAT = (secondStakeAmount * BigInt(1e18)) / exchangeRateBeforeStake;
             const actualStMAT = await liquidStakingPool.balanceOf(staker2.address);
@@ -1049,7 +1049,7 @@ describe("LiquidStakingPool", function () {
 
             const effectiveBalance = totalMATBalance - totalAccumulatedFees;
             const expectedExchangeRate = (effectiveBalance * BigInt(1e18)) / totalSupply;
-            const actualExchangeRate = await liquidStakingPool.getExchangeRateView();
+            const actualExchangeRate = await liquidStakingPool.getExchangeRate();
 
             expect(actualExchangeRate).to.be.approximately(expectedExchangeRate, ethers.parseEther("0.0001"));
 
