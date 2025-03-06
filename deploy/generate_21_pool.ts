@@ -1,4 +1,4 @@
-import {MATToken, StakingPoolFactory} from "../typechain-types";
+import {MatchConfig, MATToken, StakingPoolFactory} from "../typechain-types";
 
 const { ethers, upgrades } = require("hardhat");
 const { getContractAddress } = require('@ethersproject/address');
@@ -35,21 +35,20 @@ async function deployAll() {
     console.log("deployer", deployer.address);
     console.log("owner", initialOwner.address);
     console.log("owner private key:", initialOwner.privateKey);
-    const transactionCount = await deployer.getNonce();
-    let nonceIncrement = 2;
-    if ((ethers.provider.network === "hardhat") || (ethers.provider.network === "localhost")) {
-        nonceIncrement = 5; // hardhat creates proxies with several transactions
-    }
-    const poolFactoryAddress = getContractAddress({
-        from: deployer.address,
-        nonce: transactionCount + nonceIncrement
-    });
-    console.log("StakingPoolFactory future address is:", poolFactoryAddress);
+    // deploy config contract
+    const Config = await ethers.getContractFactory("MatchConfig");
+    const config = await upgrades.deployProxy(
+        Config,
+        [initialOwner.address],
+        {initialOwner: initialOwner.address}
+    ) as MatchConfig;
+    await config.waitForDeployment();
+    console.log("Config deployed to:", config.target);
     // deploy MATToken contract
     const MATToken = await ethers.getContractFactory("MATToken");
     const token = await upgrades.deployProxy(
         MATToken,
-        ["Matchain", "MAT", initialOwner.address, poolFactoryAddress],
+        ["Matchain", "MAT", initialOwner.address, config.target],
         {initialOwner: initialOwner.address}
     );
     await token.waitForDeployment();
@@ -63,7 +62,7 @@ async function deployAll() {
     const StakingPoolFactory = await ethers.getContractFactory("StakingPoolFactory");
     const poolFactory = await upgrades.deployProxy(
         StakingPoolFactory,
-        [token.target, beacon.target],
+        [config.target, beacon.target],
         {initialOwner: initialOwner.address}
     ) as StakingPoolFactory;
     await poolFactory.waitForDeployment();
@@ -74,6 +73,11 @@ async function deployAll() {
     const tx = await deployer.sendTransaction({to: initialOwner.address, value: BigInt(3 * 10**16)});
     await tx.wait();
     console.log("owner balance", await ethers.provider.getBalance(initialOwner.address));
+
+    // init config
+    await config.connect(initialOwner).setToken(token.target);
+    await config.connect(initialOwner).setPoolFactory(poolFactory.target);
+
     // mint 21 pool
     for(let i = 0; i < 21; i++) {
         const poolOwner = ethers.Wallet.createRandom();
