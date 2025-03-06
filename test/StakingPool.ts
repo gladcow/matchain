@@ -4,7 +4,7 @@ import {
 import { expect } from "chai";
 import hre from "hardhat";
 const { ethers, upgrades } = require("hardhat");
-import { StakingPool, MATToken, PoolOwnership, StakingPoolFactory } from "../typechain-types";
+import {StakingPool, MATToken, PoolOwnership, StakingPoolFactory, MatchConfig} from "../typechain-types";
 const { mine } = require("@nomicfoundation/hardhat-network-helpers");
 
 describe("StakingPool", function () {
@@ -15,6 +15,11 @@ describe("StakingPool", function () {
 
     async function deployFixture() {
         const [owner, poolOwner, delegator1, delegator2] = await hre.ethers.getSigners();
+
+        // config creation
+        const MatchConfigFactory = await ethers.getContractFactory("MatchConfig");
+        const config = (await MatchConfigFactory.deploy()) as MatchConfig;
+        await config.waitForDeployment();
 
         const MATTokenFactory = await hre.ethers.getContractFactory("MATToken");
         const token = (await MATTokenFactory.deploy()) as MATToken;
@@ -29,8 +34,12 @@ describe("StakingPool", function () {
         const factory = (await StakingPoolFactoryFactory.deploy()) as StakingPoolFactory;
         await factory.waitForDeployment();
 
-        await token.initialize("Matchain", "MAT", owner, factory);
-        await factory.initialize(token.getAddress(), beacon.getAddress());
+        // contracts initialization
+        await config.initialize(owner.address);
+        await config.setToken(token.target);
+        await config.setPoolFactory(factory.target);
+        await token.initialize("Matchain", "MAT", owner, config.target);
+        await factory.initialize(config.target, beacon.target);
 
         const PoolOwnershipFactory = await hre.ethers.getContractFactory("PoolOwnership");
         const ownershipNFT = PoolOwnershipFactory.attach(await factory.ownershipNFT()) as PoolOwnership;
