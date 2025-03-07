@@ -138,14 +138,22 @@ contract LiquidStakingPool is
     function exchangeRate() public returns (uint256) {
         if (totalSupply() == 0) return 1e18; // Initial 1:1 ratio
         uint256 currentMATBalance = stakingPool.currentStake(address(this));
-        if (lastRecordedStake > 0 && currentMATBalance > lastRecordedStake) {
+        // first deposit case
+        if (lastRecordedStake == 0 && currentMATBalance > 0) {
+            lastRecordedStake = currentMATBalance;
+        }
+        // rewards case
+        else if (currentMATBalance > lastRecordedStake) {
             uint256 newRewards = currentMATBalance - lastRecordedStake;
             uint256 feeAmount = (newRewards * lspFee) / 10000;
             accumulatedFees += feeAmount;
             lastRecordedStake = currentMATBalance;
-        } else if (lastRecordedStake == 0 && currentMATBalance > 0) {
+        }
+        // balance decrease case - sanity check
+        else if (currentMATBalance < lastRecordedStake) {
             lastRecordedStake = currentMATBalance;
         }
+        
         uint256 effectiveBalance = currentMATBalance - accumulatedFees;
         return (effectiveBalance * 1e18) / totalSupply();
     }
@@ -192,10 +200,8 @@ contract LiquidStakingPool is
         );        
         uint256 balanceBeforeStake = stakingPool.currentStake(address(this));
         stakingPool.stake(amount);
-        // for the first stake to accurately record the initial stake value
-        if (lastRecordedStake == 0) {
-            lastRecordedStake = balanceBeforeStake + amount;
-        }
+        lastRecordedStake = balanceBeforeStake + amount;
+        
         _mint(msg.sender, stMATAmount);
 
         emit Staked(msg.sender, amount, stMATAmount);
@@ -220,6 +226,7 @@ contract LiquidStakingPool is
 
         // initiates the unbonding in staking pool
         stakingPool.unstake(matAmount);
+        lastRecordedStake = stakingPool.currentStake(address(this));
 
         emit UnstakeRequested(msg.sender, stMATAmount, matAmount);
     }
@@ -355,6 +362,7 @@ contract LiquidStakingPool is
         // otherwise, initiate an unstake to get the needed MAT
         uint256 neededAmount = amount - availableMAT;
         stakingPool.unstake(neededAmount);
+        lastRecordedStake = stakingPool.currentStake(address(this));
         pendingFeeWithdrawal = PendingFeeWithdrawal({
             amount: amount,
             unstakeBlock: block.number
