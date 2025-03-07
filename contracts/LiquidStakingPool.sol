@@ -73,7 +73,6 @@ contract LiquidStakingPool is
     );
     event MigrationCompleted(address indexed newPool, uint256 amount);
     event GovernanceChanged(address indexed oldGovernance, address indexed newGovernance);
-    event FeesCollected(uint256 amount);
     event LSPFeeChanged(uint256 oldFee, uint256 newFee);
     event FeeWithdrawalRequested(uint256 amount);
     event FeesWithdrawn(address indexed recipient, uint256 amount);
@@ -143,7 +142,6 @@ contract LiquidStakingPool is
             uint256 newRewards = currentMATBalance - lastRecordedStake;
             uint256 feeAmount = (newRewards * lspFee) / 10000;
             accumulatedFees += feeAmount;
-            emit FeesCollected(feeAmount);            
             lastRecordedStake = currentMATBalance;
         } else if (lastRecordedStake == 0 && currentMATBalance > 0) {
             lastRecordedStake = currentMATBalance;
