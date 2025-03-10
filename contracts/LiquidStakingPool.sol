@@ -153,9 +153,10 @@ contract LiquidStakingPool is
         else if (currentMATBalance < lastRecordedStake) {
             lastRecordedStake = currentMATBalance;
         }
-        
-        uint256 effectiveBalance = currentMATBalance - accumulatedFees;
-        return (effectiveBalance * 1e18) / totalSupply();
+        uint256 effectiveBalance = currentMATBalance > accumulatedFees ? 
+            currentMATBalance - accumulatedFees : 0;
+        uint256 calculatedRate = (effectiveBalance * 1e18) / totalSupply();
+        return calculatedRate < 1e18 ? 1e18 : calculatedRate;   // never falls below 1:1
     }
 
     /**
@@ -169,9 +170,12 @@ contract LiquidStakingPool is
         if (lastRecordedStake > 0 && currentMATBalance > lastRecordedStake) {
             uint256 newRewards = currentMATBalance - lastRecordedStake;
             pendingFees = (newRewards * lspFee) / 10000;
-        }        
-        uint256 effectiveBalance = currentMATBalance - accumulatedFees - pendingFees;
-        return (effectiveBalance * 1e18) / totalSupply();
+        }
+        uint256 totalFees = accumulatedFees + pendingFees;
+        uint256 effectiveBalance = currentMATBalance > totalFees ? 
+            currentMATBalance - totalFees : 0;
+        uint256 calculatedRate = (effectiveBalance * 1e18) / totalSupply();
+        return calculatedRate < 1e18 ? 1e18 : calculatedRate;
     }
 
     /**
