@@ -6,19 +6,20 @@ import "@openzeppelin/contracts/proxy/beacon/BeaconProxy.sol";
 import "@openzeppelin/contracts/utils/Create2.sol";
 import "./PoolOwnership.sol";
 import "./StakingPool.sol";
+import "./MatchConfig.sol";
 import {MATToken} from "./MATToken.sol";
 
 contract StakingPoolFactory is Initializable {
     PoolOwnership public ownershipNFT;
-    MATToken private token;
+    MatchConfig private config;
     address private upgradeableBeacon;
     uint256 private saltNonce;
 
     event PoolMinted(address pool);
 
-    function initialize(address tokenAddress, address beaconAddress) public initializer {
+    function initialize(address configAddress, address beaconAddress) public initializer {
         ownershipNFT = new PoolOwnership(address(this));
-        token = MATToken(tokenAddress);
+        config = MatchConfig(configAddress);
         upgradeableBeacon = beaconAddress;
     }
 
@@ -27,9 +28,10 @@ contract StakingPoolFactory is Initializable {
     * Creates a new pool and sets its owner,  metadata ans selfstake vesting schedule
     */
     function mintPool(address poolOwner, string memory initialTokenURI,  uint256 lockPeriodInDays, uint256 vestingDurationInDays) external {
-        require(token.balanceOf(msg.sender) >= MIN_POOL_SELFSTAKE, "insufficient token balance");
         require(lockPeriodInDays >= MIN_LOCK_PERIOD_DAYS, "Lock period must be at least 2 years");
         require(vestingDurationInDays >= MIN_VESTING_PERIOD_DAYS, "Vesting period must be at least 3 years");
+        MATToken token = MATToken(config.token());
+        require(token.balanceOf(msg.sender) >= MIN_POOL_SELFSTAKE, "insufficient token balance");
         bytes32 salt = generateSalt();
         bytes memory initData = abi.encodeWithSignature(
                 "initialize(address,address,uint256,uint256,uint256)",

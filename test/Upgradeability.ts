@@ -1,7 +1,7 @@
 import { expect } from "chai";
 import { ethers } from "hardhat";
 import { upgrades } from "hardhat";
-import { MATToken, StakingPoolFactory, PoolOwnership, StakingPool } from "../typechain-types";
+import {MATToken, StakingPoolFactory, PoolOwnership, StakingPool, MatchConfig} from "../typechain-types";
 import { getContractAddress } from "@ethersproject/address";
 
 describe("Upgradeability", function () {
@@ -11,25 +11,28 @@ describe("Upgradeability", function () {
     async function deployFixture() {
         const [owner, otherAccount] = await ethers.getSigners();
 
+        // config creation
+        const MatchConfigFactory = await ethers.getContractFactory("MatchConfig");
+        const config = (await upgrades.deployProxy(MatchConfigFactory,
+            [owner.address])
+        ) as MatchConfig;
+
         const StakingPoolImpl = await ethers.getContractFactory("StakingPool");
         const beacon = await upgrades.deployBeacon(StakingPoolImpl);
         await beacon.waitForDeployment();
 
-        // here, we are pre-calculating the StakingPoolFactory address:
-        const futureAddress = getContractAddress({
-            from: owner.address,
-            nonce: await owner.getNonce() + 1  // +1 for the upcoming factory deployment
-        });
-
         const Token = await ethers.getContractFactory("MATToken");
         const instance = await upgrades.deployProxy(Token,
-            ["Matchain", "MAT", owner.address, futureAddress]
+            ["Matchain", "MAT", owner.address, config.target]
         ) as MATToken;
 
         const StakingPoolFactoryFactory = await ethers.getContractFactory("StakingPoolFactory");
         const poolFactory = await StakingPoolFactoryFactory.deploy() as StakingPoolFactory;
         await poolFactory.waitForDeployment();
-        await poolFactory.initialize(await instance.getAddress(), await beacon.getAddress());
+        await poolFactory.initialize(config.target, beacon.target);
+
+        await config.setToken(instance.target);
+        await config.setPoolFactory(poolFactory.target);
 
         return {
             token: instance,

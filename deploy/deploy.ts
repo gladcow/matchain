@@ -1,4 +1,4 @@
-import {MATToken, StakingPoolFactory} from "../typechain-types";
+import {MatchConfig, MATToken, StakingPoolFactory} from "../typechain-types";
 
 const { ethers, upgrades } = require("hardhat");
 const { getContractAddress } = require('@ethersproject/address')
@@ -11,21 +11,20 @@ async function deployAll() {
     const initialOwner = INITIAL_OWNER_ADDRESS ?? deployer;
     console.log("deployer", deployer.address);
     console.log("owner", initialOwner);
-    const transactionCount = await deployer.getNonce();
-    let nonceIncrement = 2;
-    if ((ethers.provider.network === "hardhat") || (ethers.provider.network === "localhost")) {
-        nonceIncrement = 5; // hardhat creates proxies with several transactions
-    }
-    const poolFactoryAddress = getContractAddress({
-        from: deployer.address,
-        nonce: transactionCount + nonceIncrement
-    });
-    console.log("StakingPoolFactory future address is:", poolFactoryAddress);
+    // deploy MATToken contract
+    const Config = await ethers.getContractFactory("MatchConfig");
+    const config = await upgrades.deployProxy(
+        Config,
+        [deployer.address],
+        {initialOwner: initialOwner}
+    ) as MatchConfig;
+    await config.waitForDeployment();
+    console.log("Config deployed to:", config.target);
     // deploy MATToken contract
     const MATToken = await ethers.getContractFactory("MATToken");
     const token = await upgrades.deployProxy(
         MATToken,
-        ["Matchain", "MAT", initialOwner, poolFactoryAddress],
+        ["Matchain", "MAT", initialOwner, config.target],
         {initialOwner: initialOwner}
     );
     await token.waitForDeployment();
@@ -39,11 +38,18 @@ async function deployAll() {
     const StakingPoolFactory = await ethers.getContractFactory("StakingPoolFactory");
     const poolFactory = await upgrades.deployProxy(
         StakingPoolFactory,
-        [token.target, beacon.target],
+        [config.target, beacon.target],
         {initialOwner: initialOwner}
     ) as StakingPoolFactory;
     await poolFactory.waitForDeployment();
     console.log("StakingPoolFactory deployed to:", poolFactory.target);
+
+    // config init
+    await config.setToken(token.target);
+    await config.setPoolFactory(poolFactory.target);
+    await config.transferOwnership(initialOwner);
+
+    // address of the NFT contract
     console.log("Ownership NFT contract:", await poolFactory.ownershipNFT());
 }
 

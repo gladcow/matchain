@@ -4,7 +4,7 @@ import {
 import { expect } from "chai";
 import hre from "hardhat";
 const { ethers, upgrades } = require("hardhat");
-import { MATToken, StakingPoolFactory, PoolOwnership, StakingPool } from "../typechain-types";
+import {MATToken, StakingPoolFactory, PoolOwnership, StakingPool, MatchConfig} from "../typechain-types";
 import { lock } from "ethers";
 const { mine } = require("@nomicfoundation/hardhat-network-helpers");
 
@@ -20,6 +20,10 @@ describe("MATToken", function () {
         // Contracts are deployed using the first signer/account by default
         const [owner, otherAccount, poolOwner1, poolOwner2, delegator, ...otherAccounts] = await ethers.getSigners();
 
+        // config creation
+        const MatchConfigFactory = await ethers.getContractFactory("MatchConfig");
+        const config = (await MatchConfigFactory.deploy()) as MatchConfig;
+        await config.waitForDeployment();
         // token creation
         const MATTokenFactory = await ethers.getContractFactory("MATToken");
         const token = (await MATTokenFactory.deploy()) as MATToken;
@@ -28,8 +32,6 @@ describe("MATToken", function () {
         const StakingPool = await ethers.getContractFactory("StakingPool");
         const beacon = await upgrades.deployBeacon(StakingPool);
         await beacon.waitForDeployment();
-        // console.log("Beacon deployed to:", await beacon.getAddress());
-
 
         // pool factory creation
         const StakingPoolFactoryFactory =
@@ -37,8 +39,11 @@ describe("MATToken", function () {
         const poolFactory = (await StakingPoolFactoryFactory.deploy()) as StakingPoolFactory;
         await poolFactory.waitForDeployment();
         // contracts initialization
-        await token.initialize("Matchain", "MAT", owner, poolFactory);
-        await poolFactory.initialize(token.getAddress(), beacon.getAddress());
+        await config.initialize(owner.address);
+        await config.setToken(token.target);
+        await config.setPoolFactory(poolFactory.target);
+        await token.initialize("Matchain", "MAT", owner, config);
+        await poolFactory.initialize(config.target, beacon.target);
         const PoolOwnershipFactory =
             await ethers.getContractFactory("PoolOwnership");
         const poolOwnership =
