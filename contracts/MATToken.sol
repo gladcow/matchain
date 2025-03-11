@@ -3,6 +3,7 @@ pragma solidity ^0.8.10;
 
 import "@openzeppelin/contracts-upgradeable/token/ERC20/ERC20Upgradeable.sol";
 import "./StakingPool.sol";
+import "./MatchConfig.sol";
 
 uint256 constant MIN_POOL_SELFSTAKE = 1_000_000 * 1e18;
 
@@ -18,7 +19,7 @@ contract MATToken is ERC20Upgradeable {
     uint256 public dust;
 
     address public owner;
-    address public poolFactory;
+    address public config;
     
     // Halving related state
     uint256 public totalEmitted;
@@ -33,19 +34,19 @@ contract MATToken is ERC20Upgradeable {
     * _name - name of the token,
     * _symbol - token symbol,
     * _owner - contract owner address,
-    * _poolFactory - address of the pool factory contract,  only PollFactory can call some methods
+    * _config - address of the MatchConfig contract,  need to know PoolFactory address
     */
     function initialize(
         string memory _name,
         string memory _symbol,
         address _owner,
-        address _poolFactory
+        address _config
     ) public initializer {
         __ERC20_init(_name, _symbol);
         _lastRewardDistributionBlock = block.number;
         deploymentBlock = block.number;
         owner = _owner;
-        poolFactory = _poolFactory;
+        config = _config;
         _mint(owner, INITIAL_SUPPLY);
         totalEmitted = INITIAL_SUPPLY;
         currentHalvingPeriod = 0;
@@ -158,12 +159,16 @@ contract MATToken is ERC20Upgradeable {
     ^ Can be called only by pool factory contract.
     */
     function registerNewPool(address pool, address payer) public {
-        require(msg.sender == poolFactory, "Only pool factory");
+        require(msg.sender == MatchConfig(config).poolFactory(), "Only pool factory");
         _transfer(payer, pool, MIN_POOL_SELFSTAKE);
         _pools.push(pool);
     }
 
     function getPoolsCount() public view returns (uint256) {
         return _pools.length;
+    }
+
+    function poolFactory() public view returns(address) {
+        return MatchConfig(config).poolFactory();
     }
 }

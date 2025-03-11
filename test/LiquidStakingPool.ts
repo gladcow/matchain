@@ -16,6 +16,11 @@ describe("LiquidStakingPool", function () {
     async function deployFixture() {
         const [owner, poolOwner1, poolOwner2, staker1, staker2, governance, ...otherAccounts] = await hre.ethers.getSigners();
 
+        // config creation
+        const MatchConfigFactory = await ethers.getContractFactory("MatchConfig");
+        const config = (await MatchConfigFactory.deploy()) as MatchConfig;
+        await config.waitForDeployment();
+
         const MATTokenFactory = await hre.ethers.getContractFactory("MATToken");
         const token = (await MATTokenFactory.deploy()) as MATToken;
         await token.waitForDeployment();
@@ -28,8 +33,11 @@ describe("LiquidStakingPool", function () {
         const factory = (await StakingPoolFactoryFactory.deploy()) as StakingPoolFactory;
         await factory.waitForDeployment();
 
-        await token.initialize("MATToken", "MAT", owner.address, await factory.getAddress());
-        await factory.initialize(await token.getAddress(), await beacon.getAddress());
+        await config.initialize(owner.address);
+        await config.setToken(token.target);
+        await config.setPoolFactory(factory.target);
+        await token.initialize("MATToken", "MAT", owner.address, config.target);
+        await factory.initialize(config.target, beacon.target);
 
         await token.transfer(poolOwner1.address, ethers.parseEther("2000000")); // 2M MAT
         await token.connect(poolOwner1).approve(factory.target, ethers.parseEther("1000000")); // 1M MAT
