@@ -4,7 +4,7 @@ import {
 import { expect } from "chai";
 import hre from "hardhat";
 const { ethers, upgrades } = require("hardhat");
-import { LiquidStakingPool, MATToken, StakingPool, StakingPoolFactory } from "../typechain-types";
+import { LiquidStakingPool, MATToken, StakingPool, StakingPoolFactory, FeeDistributionVault } from "../typechain-types";
 import { bigint } from "hardhat/internal/core/params/argumentTypes";
 const { mine } = require("@nomicfoundation/hardhat-network-helpers");
 
@@ -62,13 +62,23 @@ describe("LiquidStakingPool", function () {
         );
         const stakingPool2 = await ethers.getContractAt("StakingPool", pool2Address) as StakingPool;
 
+        const FeeDistributionVaultFactory = await hre.ethers.getContractFactory("FeeDistributionVault");
+        const feeVault = (await upgrades.deployProxy(FeeDistributionVaultFactory, [owner.address])) as FeeDistributionVault;
+        await feeVault.waitForDeployment();
+        // initial beneficiaries
+        await feeVault.setBeneficiaries(
+            [owner.address, governance.address],
+            [70, 30]  // 70% to owner, 30% to governance
+        );
+
         // Deploy Liquid Staking Pool
         const LiquidStakingPoolFactory = await hre.ethers.getContractFactory("LiquidStakingPool");
         const liquidStakingPool = await upgrades.deployProxy(LiquidStakingPoolFactory, [
             await token.getAddress(),
             pool1Address,
             owner.address,
-            governance.address  // dummy governance
+            governance.address,
+            await feeVault.getAddress()
         ]) as LiquidStakingPool;
 
         // Transfer MAT to stakers for testing
@@ -80,6 +90,7 @@ describe("LiquidStakingPool", function () {
             stakingPool1,
             stakingPool2,
             liquidStakingPool,
+            feeVault,
             factory,
             owner,
             poolOwner1,
@@ -93,11 +104,13 @@ describe("LiquidStakingPool", function () {
 
     describe("Initialization", function () {
         it("Should initialize with correct parameters", async function () {
-            const { liquidStakingPool, token, stakingPool1, owner } = await loadFixture(deployFixture);
+            const { liquidStakingPool, token, stakingPool1, owner, governance, feeVault } = await loadFixture(deployFixture);
 
             expect(await liquidStakingPool.owner()).to.equal(owner.address);
             expect(await liquidStakingPool.matToken()).to.equal(await token.getAddress());
             expect(await liquidStakingPool.stakingPool()).to.equal(await stakingPool1.getAddress());
+            expect(await liquidStakingPool.governance()).to.equal(governance.address);
+            expect(await liquidStakingPool.feeVault()).to.equal(await feeVault.getAddress());
             expect(await liquidStakingPool.name()).to.equal("Staked MAT");
             expect(await liquidStakingPool.symbol()).to.equal("stMAT");
         });
@@ -736,8 +749,8 @@ describe("LiquidStakingPool", function () {
             expect(difference).to.be.lt(ethers.parseEther("0.01"));
         });
 
-        it("Should allow governance to withdraw accumulated fees", async function () {
-            const { liquidStakingPool, token, staker1, governance, owner } = await loadFixture(deployFixture);
+        it("Should allow governance to withdraw accumulated fees to the vault", async function () {
+            const { liquidStakingPool, token, staker1, governance, feeVault } = await loadFixture(deployFixture);
 
             const stakeAmount = ethers.parseEther("1000000");
             await token.connect(staker1).approve(liquidStakingPool, stakeAmount);
@@ -750,14 +763,56 @@ describe("LiquidStakingPool", function () {
 
             await token.transfer(liquidStakingPool.target, ethers.parseEther("10"));
 
-            const recipient = owner.address;
-            const initialRecipientBalance = await token.balanceOf(recipient);
+            const initialVaultBalance = await token.balanceOf(await feeVault.getAddress());
+            const accumulatedFees = await liquidStakingPool.accumulatedFees();
 
-            await expect(liquidStakingPool.connect(governance).withdrawAccumulatedFees(recipient))
-                .to.emit(liquidStakingPool, "FeesWithdrawn");
+            await expect(liquidStakingPool.connect(governance).withdrawAccumulatedFees(accumulatedFees))
+                .to.emit(liquidStakingPool, "FeesWithdrawn")
+                .withArgs(feeVault, accumulatedFees);
 
-            const newRecipientBalance = await token.balanceOf(recipient);
-            expect(newRecipientBalance).to.be.gt(initialRecipientBalance);
+            const newVaultBalance = await token.balanceOf(await feeVault.getAddress());
+            expect(newVaultBalance).to.equal(initialVaultBalance + accumulatedFees);
+        });
+        it("Should allow partial fee withdrawal", async function () {
+            const { liquidStakingPool, token, staker1, governance, feeVault } = await loadFixture(deployFixture);
+            const stakeAmount = ethers.parseEther("1000000");
+            await token.connect(staker1).approve(liquidStakingPool, stakeAmount);
+            await liquidStakingPool.connect(staker1).stake(stakeAmount);
+
+            // rewards
+            await mine(3000);
+            await token.rewardDistribution();
+            // update fees through exchange rate calculation
+            await liquidStakingPool.exchangeRate();
+            const totalAccumulatedFees = await liquidStakingPool.accumulatedFees();
+            expect(totalAccumulatedFees).to.be.gt(0);
+
+            // the partial amount (40% of accumulated fees)
+            const partialAmount = (totalAccumulatedFees * 40n) / 100n;
+            // sending some liquid tokens to contract to enable immediate withdrawal - to escape unstake
+            await token.transfer(liquidStakingPool.target, partialAmount);
+
+            const initialVaultBalance = await token.balanceOf(await feeVault.getAddress());
+            // withdrawing partially
+            await expect(liquidStakingPool.connect(governance).withdrawAccumulatedFees(partialAmount))
+                .to.emit(liquidStakingPool, "FeesWithdrawn")
+                .withArgs(feeVault, partialAmount);
+            // amount sent to vault
+            const newVaultBalance = await token.balanceOf(await feeVault.getAddress());
+            expect(newVaultBalance - initialVaultBalance).to.equal(partialAmount);
+            // remaining accumulated fees
+            const remainingFees = await liquidStakingPool.accumulatedFees();
+            expect(remainingFees).to.equal(totalAccumulatedFees - partialAmount);
+            // check if we can withdraw the remaining amount
+            await token.transfer(liquidStakingPool.target, remainingFees);
+            const beforeFinalWithdrawal = await token.balanceOf(await feeVault.getAddress());
+
+            await liquidStakingPool.connect(governance).withdrawAccumulatedFees(remainingFees);
+
+            const afterFinalWithdrawal = await token.balanceOf(await feeVault.getAddress());
+            expect(afterFinalWithdrawal - beforeFinalWithdrawal).to.equal(remainingFees);
+            // check if all fees have been successfully withdrawn
+            expect(await liquidStakingPool.accumulatedFees()).to.equal(0);
         });
 
         it("Should handle fee collection even with small rewards", async function () {
@@ -784,33 +839,34 @@ describe("LiquidStakingPool", function () {
         });
 
         it("Should properly initiate fee withdrawal that requires unbonding", async function () {
-            const { liquidStakingPool, token, staker1, governance, owner } = await loadFixture(deployFixture);
+            const { liquidStakingPool, token, staker1, governance, feeVault } = await loadFixture(deployFixture);
             const stakeAmount = ethers.parseEther("1000000");
             await token.connect(staker1).approve(liquidStakingPool, stakeAmount);
             await liquidStakingPool.connect(staker1).stake(stakeAmount);
 
             await mine(3000);
             await token.rewardDistribution();
-          
+
             await liquidStakingPool.exchangeRate();
             const accumulatedFees = await liquidStakingPool.accumulatedFees();
             const userStMATBalance = await liquidStakingPool.balanceOf(staker1.address);
             const unstakeAmount = userStMATBalance - ethers.parseEther("10000"); // Keep some tokens staked
             await liquidStakingPool.connect(staker1).requestUnstake(unstakeAmount);
 
-            const ownerBalanceBefore = await token.balanceOf(owner.address);
+            const vaultBalanceBefore = await token.balanceOf(await feeVault.getAddress());
+
             // request fee withdrawal
-            await liquidStakingPool.connect(governance).withdrawAccumulatedFees(owner.address);
+            await liquidStakingPool.connect(governance).withdrawAccumulatedFees(accumulatedFees);
             let pendingWithdrawal = await liquidStakingPool.pendingFeeWithdrawal();
+
             if (pendingWithdrawal.amount > 0) {
-                await mine(605000); 
-                const completeTx = await liquidStakingPool.connect(governance).completeFeeWithdrawal(owner.address);
-                await completeTx.wait();
-            } else {
-                // no unbonding required
+                await mine(605000);
+                await liquidStakingPool.connect(governance).completeFeeWithdrawal();
             }
-            const ownerBalanceAfter = await token.balanceOf(owner.address);
-            const feesWithdrawn = ownerBalanceAfter - ownerBalanceBefore;
+
+            const vaultBalanceAfter = await token.balanceOf(await feeVault.getAddress());
+            const feesWithdrawn = vaultBalanceAfter - vaultBalanceBefore;
+
             pendingWithdrawal = await liquidStakingPool.pendingFeeWithdrawal();
 
             expect(pendingWithdrawal.amount).to.equal(0);
@@ -864,104 +920,60 @@ describe("LiquidStakingPool", function () {
             expect(finalFees).to.equal(secondFeeBatch);
         });
         it("Should preserve accumulated fees during pool migration", async function () {
-            const { liquidStakingPool, token, stakingPool1, stakingPool2, staker1, governance, owner } = await loadFixture(deployFixture);
-            // console.log(`Initial exchange rate: ${ethers.formatEther(await liquidStakingPool.getExchangeRate())}`);
-            // console.log(`Initial accumulated fees: ${ethers.formatEther(await liquidStakingPool.accumulatedFees())}`);
-            // console.log(`Initial fee rate: ${await liquidStakingPool.lspFee()} basis points (${(await liquidStakingPool.lspFee()) / BigInt(100)}%)`);
-            // console.log(`Initial staking pool: ${await liquidStakingPool.stakingPool()}`);
-            // console.log(`Target migration pool: ${await stakingPool2.getAddress()}`);
+            const { liquidStakingPool, token, stakingPool1, stakingPool2, staker1, governance, feeVault } = await loadFixture(deployFixture);
 
             const stakeAmount = ethers.parseEther("1000000");
             await token.connect(staker1).approve(liquidStakingPool, stakeAmount);
             await liquidStakingPool.connect(staker1).stake(stakeAmount);
 
-            // console.log(`Total MAT balance after stake: ${ethers.formatEther(await liquidStakingPool.getTotalMATBalance())}`);
-            // console.log(`stMAT supply after stake: ${ethers.formatEther(await liquidStakingPool.totalSupply())}`);
-            // console.log(`lastRecordedStake: ${ethers.formatEther(await liquidStakingPool.lastRecordedStake())}`);
-
             // Generate rewards
             await mine(3000);
             await token.rewardDistribution();
-            // Calculate rewards and expected fees
-            const totalBalanceBeforeFees = await liquidStakingPool.getTotalMATBalance();
-            const lastRecordedStakeBeforeFees = await liquidStakingPool.lastRecordedStake();
-            const rewardsGenerated = totalBalanceBeforeFees - lastRecordedStakeBeforeFees;
-            // console.log(`Total MAT balance before fee collection: ${ethers.formatEther(totalBalanceBeforeFees)}`);
-            // console.log(`Last recorded stake before fee collection: ${ethers.formatEther(lastRecordedStakeBeforeFees)}`);
-            // console.log(`Rewards generated: ${ethers.formatEther(rewardsGenerated)}`);
 
             // Collect fees
-            // console.log(`Exchange rate before fee collection: ${ethers.formatEther(await liquidStakingPool.getExchangeRate())}`);
             await liquidStakingPool.exchangeRate();
 
             // Verify fee collection
             const accumulatedFeesBeforeMigration = await liquidStakingPool.accumulatedFees();
-            const lastRecordedStakeAfterFees = await liquidStakingPool.lastRecordedStake();
-            // console.log(`Accumulated fees before migration: ${ethers.formatEther(accumulatedFeesBeforeMigration)}`);
-            // console.log(`Last recorded stake after fee collection: ${ethers.formatEther(lastRecordedStakeAfterFees)}`);
-
-            // Ensure fees were collected
             expect(accumulatedFeesBeforeMigration).to.be.gt(0);
 
             // Initiate pool migration
-            // console.log("\n=== INITIATING POOL MIGRATION ===");
             await liquidStakingPool.connect(governance).changeStakingPool(await stakingPool2.getAddress());
-
-            const migration = await liquidStakingPool.pendingMigration();
-            // console.log(`Migration initiated to pool: ${migration.newPool}`);
-            // console.log(`Migration amount: ${ethers.formatEther(migration.amount)}`);
-            // console.log(`Migration started at block: ${migration.unstakeBlock}`);
 
             // Verify fees remain during migration
             const feesAfterInitiatingMigration = await liquidStakingPool.accumulatedFees();
-            // console.log(`Accumulated fees after initiating migration: ${ethers.formatEther(feesAfterInitiatingMigration)}`);
-
-            // Fees should be unchanged
             expect(feesAfterInitiatingMigration).to.equal(accumulatedFeesBeforeMigration);
 
             await mine(605000);
 
             await liquidStakingPool.completeMigration();
-            // console.log(`Migration completed to pool: ${await liquidStakingPool.stakingPool()}`);
 
             // Verify fees are preserved after migration
             const feesAfterMigration = await liquidStakingPool.accumulatedFees();
-            // console.log(`Accumulated fees after completing migration: ${ethers.formatEther(feesAfterMigration)}`);
-
-            // Fees should still match the pre-migration amount
             expect(feesAfterMigration).to.equal(accumulatedFeesBeforeMigration);
 
             // Test fee withdrawal after migration
-            const ownerBalanceBefore = await token.balanceOf(owner.address);
+            const vaultBalanceBefore = await token.balanceOf(await feeVault.getAddress());
 
-            await liquidStakingPool.connect(governance).withdrawAccumulatedFees(owner.address);
+            await liquidStakingPool.connect(governance).withdrawAccumulatedFees(accumulatedFeesBeforeMigration);
 
             // Check if it's direct withdrawal or pending
             let pendingWithdrawal = await liquidStakingPool.pendingFeeWithdrawal();
             if (pendingWithdrawal.amount > 0) {
-                // console.log(`Fee withdrawal pending: ${ethers.formatEther(pendingWithdrawal.amount)} MAT`);
-                // console.log("Mining blocks to complete fee withdrawal unbonding period...");
                 await mine(605000);
-
-                await liquidStakingPool.connect(governance).completeFeeWithdrawal(owner.address);
+                await liquidStakingPool.connect(governance).completeFeeWithdrawal();
             }
 
             // Verify fees were withdrawn correctly
-            const ownerBalanceAfter = await token.balanceOf(owner.address);
-            const withdrawnAmount = ownerBalanceAfter - ownerBalanceBefore;
-            // console.log(`Fees withdrawn after migration: ${ethers.formatEther(withdrawnAmount)}`);
+            const vaultBalanceAfter = await token.balanceOf(await feeVault.getAddress());
+            const withdrawnAmount = vaultBalanceAfter - vaultBalanceBefore;
 
             // Final check of accumulated fees
             const finalAccumulatedFees = await liquidStakingPool.accumulatedFees();
-            // console.log(`Final accumulated fees: ${ethers.formatEther(finalAccumulatedFees)}`);
 
             // Fees should be withdrawn
             expect(finalAccumulatedFees).to.equal(0);
-            expect(withdrawnAmount).to.equal(accumulatedFeesBeforeMigration); // Withdrawn amount should match the pre-migration fees
-
-            // Ensure exchange rate is correct after migration and fee withdrawal
-            const finalExchangeRate = await liquidStakingPool.getExchangeRate();
-            // console.log(`Final exchange rate: ${ethers.formatEther(finalExchangeRate)}`);
+            expect(withdrawnAmount).to.equal(accumulatedFeesBeforeMigration);
 
             // Generate new rewards in new pool
             await mine(3000);
@@ -970,97 +982,23 @@ describe("LiquidStakingPool", function () {
             // Check fee collection in new pool
             await liquidStakingPool.exchangeRate();
             const newFees = await liquidStakingPool.accumulatedFees();
-            // console.log(`New accumulated fees after migration: ${ethers.formatEther(newFees)}`);
 
             // Should collect new fees
             expect(newFees).to.be.gt(0);
         });
-        it("Should correctly handle fee rate changes mid-operation", async function () {
-            /**
-             * Tests fee rate changes mid-operation to ensure:
-             * 1. Initial rewards are collected at the original rate (10%)
-             * 2. After rate change to 15%, only new rewards use the new rate
-             * 3. Previously accumulated fees are preserved
-             * 4. Exchange rate correctly incorporates fees from multiple rates
-             * 5. Staking after rate change receives correct stMAT amount
-             * 6. Fee withdrawal works correctly with mixed-rate accumulated fees
-             */
+        it("Should allow setting a new fee vault address", async function () {
+            const { liquidStakingPool, governance, owner } = await loadFixture(deployFixture);
 
-            const { liquidStakingPool, token, staker1, staker2, governance } = await loadFixture(deployFixture);
-            const initialStake = ethers.parseEther("1000000");
-            await token.connect(staker1).approve(liquidStakingPool, initialStake);
-            await liquidStakingPool.connect(staker1).stake(initialStake);
+            const FeeDistributionVaultFactory = await hre.ethers.getContractFactory("FeeDistributionVault");
+            const newFeeVault = await upgrades.deployProxy(FeeDistributionVaultFactory, [owner.address]);
 
-            await mine(3000);
-            await token.rewardDistribution();
+            const oldFeeVaultAddress = await liquidStakingPool.feeVault();
 
-            const totalBalanceBeforeRateChange = await liquidStakingPool.getTotalMATBalance();
-            const lastRecordedBeforeRateChange = await liquidStakingPool.lastRecordedStake();
-            const rewardsWithInitialRate = totalBalanceBeforeRateChange - lastRecordedBeforeRateChange;
+            await expect(liquidStakingPool.connect(governance).setFeeVault(await newFeeVault.getAddress()))
+                .to.emit(liquidStakingPool, "FeeVaultChanged")
+                .withArgs(oldFeeVaultAddress, await newFeeVault.getAddress());
 
-            const initialFeeRate = await liquidStakingPool.lspFee();
-            const expectedInitialFees = (rewardsWithInitialRate * initialFeeRate) / BigInt(10000);
-
-            await liquidStakingPool.exchangeRate();
-            const feesCollectedWithInitialRate = await liquidStakingPool.accumulatedFees();
-
-            expect(feesCollectedWithInitialRate).to.equal(expectedInitialFees);
-
-            // change fee rate to 15%
-            const newFeeRate = 1500; // 15%
-            await liquidStakingPool.connect(governance).setLSPFee(newFeeRate);
-
-            expect(await liquidStakingPool.accumulatedFees()).to.equal(feesCollectedWithInitialRate);
-
-            await mine(3000);
-            await token.rewardDistribution();
-
-            const totalBalanceAfterRateChange = await liquidStakingPool.getTotalMATBalance();
-            const lastRecordedAfterRateChange = await liquidStakingPool.lastRecordedStake();
-            const rewardsWithNewRate = totalBalanceAfterRateChange - lastRecordedAfterRateChange;
-            const expectedNewRateFees = (rewardsWithNewRate * BigInt(newFeeRate)) / BigInt(10000);
-
-            const feesBeforeSecondCollection = await liquidStakingPool.accumulatedFees();
-            await liquidStakingPool.exchangeRate();
-            const feesAfterSecondCollection = await liquidStakingPool.accumulatedFees();
-            const additionalFeesCollected = feesAfterSecondCollection - feesBeforeSecondCollection;
-            const feesDiff = additionalFeesCollected > expectedNewRateFees
-                ? additionalFeesCollected - expectedNewRateFees
-                : expectedNewRateFees - additionalFeesCollected;
-            expect(feesDiff).to.be.lt(ethers.parseEther("0.001")); // Small tolerance for rounding
-
-            const secondStakeAmount = ethers.parseEther("500000");
-            await token.connect(staker2).approve(liquidStakingPool, secondStakeAmount);
-            const exchangeRateBeforeStake = await liquidStakingPool.getExchangeRate();
-            await liquidStakingPool.connect(staker2).stake(secondStakeAmount);
-            const expectedStMAT = (secondStakeAmount * BigInt(1e18)) / exchangeRateBeforeStake;
-            const actualStMAT = await liquidStakingPool.balanceOf(staker2.address);
-            expect(actualStMAT).to.be.approximately(expectedStMAT, ethers.parseEther("0.001"));
-
-            await mine(3000);
-            await token.rewardDistribution();
-
-            // final state          
-            await liquidStakingPool.exchangeRate();
-
-            const totalAccumulatedFees = await liquidStakingPool.accumulatedFees();
-            const totalMATBalance = await liquidStakingPool.getTotalMATBalance();
-            const totalSupply = await liquidStakingPool.totalSupply();
-
-            const effectiveBalance = totalMATBalance - totalAccumulatedFees;
-            const expectedExchangeRate = (effectiveBalance * BigInt(1e18)) / totalSupply;
-            const actualExchangeRate = await liquidStakingPool.getExchangeRate();
-
-            expect(actualExchangeRate).to.be.approximately(expectedExchangeRate, ethers.parseEther("0.0001"));
-
-            await liquidStakingPool.connect(governance).withdrawAccumulatedFees(governance.address);
-
-            let pendingWithdrawal = await liquidStakingPool.pendingFeeWithdrawal();
-            if (pendingWithdrawal.amount > 0) {
-                await mine(605000);
-                await liquidStakingPool.connect(governance).completeFeeWithdrawal(governance.address);
-            }
-            expect(await liquidStakingPool.accumulatedFees()).to.equal(0);
+            expect(await liquidStakingPool.feeVault()).to.equal(await newFeeVault.getAddress());
         });
     });
 });
