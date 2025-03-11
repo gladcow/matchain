@@ -54,6 +54,9 @@ contract LiquidStakingPool is
     }
     PendingFeeWithdrawal public pendingFeeWithdrawal;
 
+    // Reserved storage gap for future upgrades
+    uint256[50] private __gap;
+
     // Events
     event Staked(address indexed user, uint256 matAmount, uint256 stMATAmount);
     event UnstakeRequested(
