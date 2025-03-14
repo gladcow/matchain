@@ -8,12 +8,11 @@ async function main() {
     const matTokenAddress = "0x638417a14E676DAD23c684E32b5A2880CF0BEE34";
     const stakingPoolAddress = "0xbd3EafB57A49b5581FB61ADEbF5481CdB68DC01c";
     const ownerAddress = deployer.address;
-    const governanceAddress = deployer.address; // deployer as governance for simplicity
 
     console.log("\nUsing addresses:");
     console.log("MAT Token:", matTokenAddress);
     console.log("Staking Pool:", stakingPoolAddress);
-    console.log("Owner/Governance:", ownerAddress);
+    console.log("Owner:", ownerAddress);
 
     console.log("\nVerifying contract access...");
     const matVerified = await verifyMATToken(matTokenAddress);
@@ -33,7 +32,7 @@ async function main() {
     
     const feeVault = await upgrades.deployProxy(
         FeeDistributionVaultFactory,
-        [ownerAddress],
+        [ownerAddress, matTokenAddress],
         {
             initializer: 'initialize',
             initialOwner: ownerAddress
@@ -61,7 +60,6 @@ async function main() {
             matTokenAddress,
             stakingPoolAddress,
             ownerAddress,
-            governanceAddress,
             feeVaultAddress
         ],
         {
@@ -84,7 +82,7 @@ async function main() {
     console.log("LiquidStakingPool Implementation:", lspImplAddress);
     console.log("FeeDistributionVault Proxy:", feeVaultAddress);
     console.log("FeeDistributionVault Implementation:", feeVaultImplAddress);
-    console.log("Owner/Governance/Beneficiary:", ownerAddress);
+    console.log("Owner/Beneficiary:", ownerAddress);
 }
 
 async function verifyMATToken(address: string) {
