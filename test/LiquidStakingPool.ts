@@ -4,7 +4,7 @@ import {
 import { expect } from "chai";
 import hre from "hardhat";
 const { ethers, upgrades } = require("hardhat");
-import { LiquidStakingPool, MATToken, StakingPool, StakingPoolFactory, FeeDistributionVault } from "../typechain-types";
+import { LiquidStakingPool, MATToken, StakingPool, StakingPoolFactory, FeeDistributionVault, MatchConfig } from "../typechain-types";
 import { bigint } from "hardhat/internal/core/params/argumentTypes";
 const { mine } = require("@nomicfoundation/hardhat-network-helpers");
 
@@ -14,7 +14,7 @@ describe("LiquidStakingPool", function () {
     const BLOCKS_PER_DAY = 86400;        // 86400 / 3 for BNB Chain
 
     async function deployFixture() {
-        const [owner, poolOwner1, poolOwner2, staker1, staker2, governance, ...otherAccounts] = await hre.ethers.getSigners();
+        const [owner, poolOwner1, poolOwner2, staker1, staker2, ...otherAccounts] = await hre.ethers.getSigners();
 
         // config creation
         const MatchConfigFactory = await ethers.getContractFactory("MatchConfig");
@@ -71,21 +71,19 @@ describe("LiquidStakingPool", function () {
         const stakingPool2 = await ethers.getContractAt("StakingPool", pool2Address) as StakingPool;
 
         const FeeDistributionVaultFactory = await hre.ethers.getContractFactory("FeeDistributionVault");
-        const feeVault = (await upgrades.deployProxy(FeeDistributionVaultFactory, [owner.address])) as FeeDistributionVault;
+        const feeVault = (await upgrades.deployProxy(FeeDistributionVaultFactory, [owner.address, await token.getAddress()])) as FeeDistributionVault;
         await feeVault.waitForDeployment();
         // initial beneficiaries
         await feeVault.setBeneficiaries(
-            [owner.address, governance.address],
-            [70, 30]  // 70% to owner, 30% to governance
+            [owner.address, otherAccounts[0].address],
+            [70, 30]  // 70% to owner, 30% to other account
         );
 
-        // Deploy Liquid Staking Pool
         const LiquidStakingPoolFactory = await hre.ethers.getContractFactory("LiquidStakingPool");
         const liquidStakingPool = await upgrades.deployProxy(LiquidStakingPoolFactory, [
             await token.getAddress(),
             pool1Address,
             owner.address,
-            governance.address,
             await feeVault.getAddress()
         ]) as LiquidStakingPool;
 
@@ -105,19 +103,17 @@ describe("LiquidStakingPool", function () {
             poolOwner2,
             staker1,
             staker2,
-            governance,
             otherAccounts
         };
     }
 
     describe("Initialization", function () {
         it("Should initialize with correct parameters", async function () {
-            const { liquidStakingPool, token, stakingPool1, owner, governance, feeVault } = await loadFixture(deployFixture);
+            const { liquidStakingPool, token, stakingPool1, owner, feeVault } = await loadFixture(deployFixture);
 
             expect(await liquidStakingPool.owner()).to.equal(owner.address);
             expect(await liquidStakingPool.matToken()).to.equal(await token.getAddress());
             expect(await liquidStakingPool.stakingPool()).to.equal(await stakingPool1.getAddress());
-            expect(await liquidStakingPool.governance()).to.equal(governance.address);
             expect(await liquidStakingPool.feeVault()).to.equal(await feeVault.getAddress());
             expect(await liquidStakingPool.name()).to.equal("Staked MAT");
             expect(await liquidStakingPool.symbol()).to.equal("stMAT");
@@ -526,7 +522,7 @@ describe("LiquidStakingPool", function () {
 
             await expect(
                 liquidStakingPool.connect(staker1).changeStakingPool(await stakingPool2.getAddress())
-            ).to.be.revertedWithCustomError(liquidStakingPool, "GovernanceUnauthorizedAccount");
+            ).to.be.revertedWithCustomError(liquidStakingPool, "OwnableUnauthorizedAccount");
 
             await expect(
                 liquidStakingPool.connect(staker1).completeMigration()
@@ -569,68 +565,7 @@ describe("LiquidStakingPool", function () {
             expect(migration.amount).to.equal(0);
         });
     });
-    describe("Governance Operations", function () {
-        it("Should initialize with correct governance address", async function () {
-            const { liquidStakingPool, governance } = await loadFixture(deployFixture);
-            expect(await liquidStakingPool.governance()).to.equal(governance.address);
-        });
 
-        it("Should allow owner to change governance address", async function () {
-            const { liquidStakingPool, owner, staker1 } = await loadFixture(deployFixture);
-
-            await expect(liquidStakingPool.connect(owner).setGovernance(staker1.address))
-                .to.emit(liquidStakingPool, "GovernanceChanged")
-                .withArgs(await liquidStakingPool.governance(), staker1.address);
-
-            expect(await liquidStakingPool.governance()).to.equal(staker1.address);
-        });
-
-        it("Should not allow non-owner to change governance address", async function () {
-            const { liquidStakingPool, staker1, staker2 } = await loadFixture(deployFixture);
-
-            await expect(liquidStakingPool.connect(staker1).setGovernance(staker2.address))
-                .to.be.revertedWithCustomError(liquidStakingPool, "OwnableUnauthorizedAccount")
-                .withArgs(staker1.address);
-        });
-
-        it("Should allow governance to change staking pool", async function () {
-            const { liquidStakingPool, governance, stakingPool2 } = await loadFixture(deployFixture);
-
-            const oldPool = await liquidStakingPool.stakingPool();
-            await expect(liquidStakingPool.connect(governance).changeStakingPool(await stakingPool2.getAddress()))
-                .to.emit(liquidStakingPool, "PoolChanged")
-                .withArgs(oldPool, await stakingPool2.getAddress());
-        });
-
-        it("Should allow owner to change staking pool", async function () {
-            const { liquidStakingPool, owner, stakingPool2 } = await loadFixture(deployFixture);
-
-            const oldPool = await liquidStakingPool.stakingPool();
-            await expect(liquidStakingPool.connect(owner).changeStakingPool(await stakingPool2.getAddress()))
-                .to.emit(liquidStakingPool, "PoolChanged")
-                .withArgs(oldPool, await stakingPool2.getAddress());
-        });
-
-        it("Should not allow non-owner or non-governance to change staking pool", async function () {
-            const { liquidStakingPool, staker1, stakingPool2 } = await loadFixture(deployFixture);
-
-            await expect(liquidStakingPool.connect(staker1).changeStakingPool(stakingPool2.getAddress()))
-                .to.be.revertedWithCustomError(liquidStakingPool, "GovernanceUnauthorizedAccount");
-        });
-
-        it("Should handle proper error messages for unauthorized migration operations", async function () {
-            const { liquidStakingPool, stakingPool2, staker1 } = await loadFixture(deployFixture);
-
-            await expect(
-                liquidStakingPool.connect(staker1).changeStakingPool(await stakingPool2.getAddress())
-            ).to.be.revertedWithCustomError(liquidStakingPool, "GovernanceUnauthorizedAccount");
-
-            await expect(
-                liquidStakingPool.connect(staker1).completeMigration()
-            ).to.be.revertedWithCustomError(liquidStakingPool, "OwnableUnauthorizedAccount")
-                .withArgs(staker1.address);
-        });
-    });
     describe("Fee Mechanisms", function () {
         it("Should initialize with correct default fee rate", async function () {
             const { liquidStakingPool } = await loadFixture(deployFixture);
@@ -656,14 +591,14 @@ describe("LiquidStakingPool", function () {
             expect(feesDiff).to.be.lt(ethers.parseEther("0.1")); // Tolerance for rounding
         });
 
-        it("Should allow governance to change the fee rate", async function () {
-            const { liquidStakingPool, token, staker1, governance } = await loadFixture(deployFixture);
+        it("Should allow owner to change the fee rate", async function () {
+            const { liquidStakingPool, token, staker1, owner } = await loadFixture(deployFixture);
             const stakeAmount = ethers.parseEther("1000000");
             await token.connect(staker1).approve(liquidStakingPool, stakeAmount);
             await liquidStakingPool.connect(staker1).stake(stakeAmount);
 
             const newFee = 1500;
-            await expect(liquidStakingPool.connect(governance).setLSPFee(newFee))
+            await expect(liquidStakingPool.connect(owner).setLSPFee(newFee))
                 .to.emit(liquidStakingPool, "LSPFeeChanged")
                 .withArgs(1000, newFee);
 
@@ -678,10 +613,10 @@ describe("LiquidStakingPool", function () {
             const fees = await liquidStakingPool.accumulatedFees();
             expect(fees).to.be.gt(0);
 
-            await expect(liquidStakingPool.connect(governance).setLSPFee(2500))
+            await expect(liquidStakingPool.connect(owner).setLSPFee(2500))
                 .to.be.revertedWithCustomError(liquidStakingPool, "FeeExceedsMaximum");
             await expect(liquidStakingPool.connect(staker1).setLSPFee(1200))
-                .to.be.revertedWithCustomError(liquidStakingPool, "GovernanceUnauthorizedAccount");
+                .to.be.revertedWithCustomError(liquidStakingPool, "OwnableUnauthorizedAccount");
         });
 
         it("Should collect fees with each exchange rate calculation", async function () {
@@ -757,8 +692,8 @@ describe("LiquidStakingPool", function () {
             expect(difference).to.be.lt(ethers.parseEther("0.01"));
         });
 
-        it("Should allow governance to withdraw accumulated fees to the vault", async function () {
-            const { liquidStakingPool, token, staker1, governance, feeVault } = await loadFixture(deployFixture);
+        it("Should allow owner to withdraw accumulated fees to the vault", async function () {
+            const { liquidStakingPool, token, staker1, owner, feeVault } = await loadFixture(deployFixture);
 
             const stakeAmount = ethers.parseEther("1000000");
             await token.connect(staker1).approve(liquidStakingPool, stakeAmount);
@@ -774,7 +709,7 @@ describe("LiquidStakingPool", function () {
             const initialVaultBalance = await token.balanceOf(await feeVault.getAddress());
             const accumulatedFees = await liquidStakingPool.accumulatedFees();
 
-            await expect(liquidStakingPool.connect(governance).withdrawAccumulatedFees(accumulatedFees))
+            await expect(liquidStakingPool.connect(owner).withdrawAccumulatedFees(accumulatedFees))
                 .to.emit(liquidStakingPool, "FeesWithdrawn")
                 .withArgs(feeVault, accumulatedFees);
 
@@ -782,7 +717,7 @@ describe("LiquidStakingPool", function () {
             expect(newVaultBalance).to.equal(initialVaultBalance + accumulatedFees);
         });
         it("Should allow partial fee withdrawal", async function () {
-            const { liquidStakingPool, token, staker1, governance, feeVault } = await loadFixture(deployFixture);
+            const { liquidStakingPool, token, staker1, owner, feeVault } = await loadFixture(deployFixture);
             const stakeAmount = ethers.parseEther("1000000");
             await token.connect(staker1).approve(liquidStakingPool, stakeAmount);
             await liquidStakingPool.connect(staker1).stake(stakeAmount);
@@ -802,7 +737,7 @@ describe("LiquidStakingPool", function () {
 
             const initialVaultBalance = await token.balanceOf(await feeVault.getAddress());
             // withdrawing partially
-            await expect(liquidStakingPool.connect(governance).withdrawAccumulatedFees(partialAmount))
+            await expect(liquidStakingPool.connect(owner).withdrawAccumulatedFees(partialAmount))
                 .to.emit(liquidStakingPool, "FeesWithdrawn")
                 .withArgs(feeVault, partialAmount);
             // amount sent to vault
@@ -815,7 +750,7 @@ describe("LiquidStakingPool", function () {
             await token.transfer(liquidStakingPool.target, remainingFees);
             const beforeFinalWithdrawal = await token.balanceOf(await feeVault.getAddress());
 
-            await liquidStakingPool.connect(governance).withdrawAccumulatedFees(remainingFees);
+            await liquidStakingPool.connect(owner).withdrawAccumulatedFees(remainingFees);
 
             const afterFinalWithdrawal = await token.balanceOf(await feeVault.getAddress());
             expect(afterFinalWithdrawal - beforeFinalWithdrawal).to.equal(remainingFees);
@@ -847,7 +782,7 @@ describe("LiquidStakingPool", function () {
         });
 
         it("Should properly initiate fee withdrawal that requires unbonding", async function () {
-            const { liquidStakingPool, token, staker1, governance, feeVault } = await loadFixture(deployFixture);
+            const { liquidStakingPool, token, staker1, owner, feeVault } = await loadFixture(deployFixture);
             const stakeAmount = ethers.parseEther("1000000");
             await token.connect(staker1).approve(liquidStakingPool, stakeAmount);
             await liquidStakingPool.connect(staker1).stake(stakeAmount);
@@ -864,12 +799,12 @@ describe("LiquidStakingPool", function () {
             const vaultBalanceBefore = await token.balanceOf(await feeVault.getAddress());
 
             // request fee withdrawal
-            await liquidStakingPool.connect(governance).withdrawAccumulatedFees(accumulatedFees);
+            await liquidStakingPool.connect(owner).withdrawAccumulatedFees(accumulatedFees);
             let pendingWithdrawal = await liquidStakingPool.pendingFeeWithdrawal();
 
             if (pendingWithdrawal.amount > 0) {
                 await mine(605000);
-                await liquidStakingPool.connect(governance).completeFeeWithdrawal();
+                await liquidStakingPool.connect(owner).completeFeeWithdrawal();
             }
 
             const vaultBalanceAfter = await token.balanceOf(await feeVault.getAddress());
@@ -928,7 +863,7 @@ describe("LiquidStakingPool", function () {
             expect(finalFees).to.equal(secondFeeBatch);
         });
         it("Should preserve accumulated fees during pool migration", async function () {
-            const { liquidStakingPool, token, stakingPool1, stakingPool2, staker1, governance, feeVault } = await loadFixture(deployFixture);
+            const { liquidStakingPool, token, stakingPool1, stakingPool2, staker1, owner, feeVault } = await loadFixture(deployFixture);
 
             const stakeAmount = ethers.parseEther("1000000");
             await token.connect(staker1).approve(liquidStakingPool, stakeAmount);
@@ -946,7 +881,7 @@ describe("LiquidStakingPool", function () {
             expect(accumulatedFeesBeforeMigration).to.be.gt(0);
 
             // Initiate pool migration
-            await liquidStakingPool.connect(governance).changeStakingPool(await stakingPool2.getAddress());
+            await liquidStakingPool.connect(owner).changeStakingPool(await stakingPool2.getAddress());
 
             // Verify fees remain during migration
             const feesAfterInitiatingMigration = await liquidStakingPool.accumulatedFees();
@@ -963,13 +898,13 @@ describe("LiquidStakingPool", function () {
             // Test fee withdrawal after migration
             const vaultBalanceBefore = await token.balanceOf(await feeVault.getAddress());
 
-            await liquidStakingPool.connect(governance).withdrawAccumulatedFees(accumulatedFeesBeforeMigration);
+            await liquidStakingPool.connect(owner).withdrawAccumulatedFees(accumulatedFeesBeforeMigration);
 
             // Check if it's direct withdrawal or pending
             let pendingWithdrawal = await liquidStakingPool.pendingFeeWithdrawal();
             if (pendingWithdrawal.amount > 0) {
                 await mine(605000);
-                await liquidStakingPool.connect(governance).completeFeeWithdrawal();
+                await liquidStakingPool.connect(owner).completeFeeWithdrawal();
             }
 
             // Verify fees were withdrawn correctly
@@ -995,14 +930,14 @@ describe("LiquidStakingPool", function () {
             expect(newFees).to.be.gt(0);
         });
         it("Should allow setting a new fee vault address", async function () {
-            const { liquidStakingPool, governance, owner } = await loadFixture(deployFixture);
+            const { liquidStakingPool, token, owner } = await loadFixture(deployFixture);
 
             const FeeDistributionVaultFactory = await hre.ethers.getContractFactory("FeeDistributionVault");
-            const newFeeVault = await upgrades.deployProxy(FeeDistributionVaultFactory, [owner.address]);
+            const newFeeVault = (await upgrades.deployProxy(FeeDistributionVaultFactory, [owner.address, await token.getAddress()])) as FeeDistributionVault;
 
             const oldFeeVaultAddress = await liquidStakingPool.feeVault();
 
-            await expect(liquidStakingPool.connect(governance).setFeeVault(await newFeeVault.getAddress()))
+            await expect(liquidStakingPool.connect(owner).setFeeVault(await newFeeVault.getAddress()))
                 .to.emit(liquidStakingPool, "FeeVaultChanged")
                 .withArgs(oldFeeVaultAddress, await newFeeVault.getAddress());
 

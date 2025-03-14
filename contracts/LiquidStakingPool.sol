@@ -16,7 +16,6 @@ contract LiquidStakingPool is
     MATToken public matToken;
     StakingPool public stakingPool;
 
-    address public governance;
     address public feeVault;
 
     // Default duration for unbonding period
@@ -76,7 +75,6 @@ contract LiquidStakingPool is
         uint256 amount
     );
     event MigrationCompleted(address indexed newPool, uint256 amount);
-    event GovernanceChanged(address indexed oldGovernance, address indexed newGovernance);
     event FeeVaultChanged(address indexed oldFeeVault, address indexed newFeeVault);
     event LSPFeeChanged(uint256 oldFee, uint256 newFee);
     event FeeWithdrawalRequested(uint256 amount);
@@ -90,18 +88,11 @@ contract LiquidStakingPool is
     error InvalidAddress();
     error NoMigrationPending();
     error StakingPaused();
-    error GovernanceUnauthorizedAccount();
     error FeeExceedsMaximum();
     error NoFeesToWithdraw();
     error NoPendingWithdrawal();
     error TransferFailed();
     error AmountExceedsAvailableFees();
-
-    // Governance modifier
-    modifier onlyGovernance() {
-        require(msg.sender == governance || msg.sender == owner(), GovernanceUnauthorizedAccount());
-        _;
-    }
 
     /**
      * @notice Initializes the liquid staking pool contract
@@ -113,14 +104,12 @@ contract LiquidStakingPool is
         address _matToken,
         address _stakingPool,
         address _owner,
-        address _governance,
         address _feeVault
     ) external initializer {
         if (
             _matToken == address(0) ||
             _stakingPool == address(0) ||
             _owner == address(0) ||
-            _governance == address(0) ||
             _feeVault == address(0)
         ) revert InvalidAddress();
 
@@ -130,7 +119,6 @@ contract LiquidStakingPool is
 
         matToken = MATToken(_matToken);
         stakingPool = StakingPool(_stakingPool);
-        governance = _governance;
         feeVault = _feeVault;
         lspFee = DEFAULT_LSP_FEE;
         accumulatedFees = 0;
@@ -304,7 +292,7 @@ contract LiquidStakingPool is
      * @notice Changes the staking pool (owner only)
      * @param newPool Address of the new staking pool
      */
-    function changeStakingPool(address newPool) external onlyGovernance {
+    function changeStakingPool(address newPool) external onlyOwner {
         if (newPool == address(0)) revert InvalidPool();
         exchangeRate();
         address oldPool = address(stakingPool);
@@ -353,10 +341,10 @@ contract LiquidStakingPool is
     }
 
     /**
-     * @notice Withdraws accumulated fees to the vault (governance only)
+     * @notice Withdraws accumulated fees to the vault
      * @param amount Amount of fees to withdraw (must be <= accumulatedFees)
      */
-    function withdrawAccumulatedFees(uint256 amount) external onlyGovernance {
+    function withdrawAccumulatedFees(uint256 amount) external onlyOwner {
         // fetch latest fees via exchange rate calculation to ensure all rewards are accounted for
         exchangeRate();        
         if (accumulatedFees == 0) revert NoFeesToWithdraw();
@@ -386,7 +374,7 @@ contract LiquidStakingPool is
     /**
      * @notice Completes a pending fee withdrawal after unbonding period
      */
-    function completeFeeWithdrawal() external onlyGovernance {
+    function completeFeeWithdrawal() external onlyOwner {
         if (pendingFeeWithdrawal.amount == 0) revert NoPendingWithdrawal();
         if (
             block.number <
@@ -411,10 +399,10 @@ contract LiquidStakingPool is
     }
 
      /**
-     * @notice Sets a new fee vault address (governance only)
+     * @notice Sets a new fee vault address
      * @param _feeVault New fee vault address
      */
-    function setFeeVault(address _feeVault) external onlyGovernance {
+    function setFeeVault(address _feeVault) external onlyOwner {
         if (_feeVault == address(0)) revert InvalidAddress();
         address oldFeeVault = feeVault;
         feeVault = _feeVault;
@@ -422,21 +410,10 @@ contract LiquidStakingPool is
     }
 
     /**
-     * @notice Sets a new governance address (owner only)
-     * @param _governance New governance address
-     */
-    function setGovernance(address _governance) external onlyOwner {
-        if (_governance == address(0)) revert InvalidAddress();
-        address oldGovernance = governance;
-        governance = _governance;
-        emit GovernanceChanged(oldGovernance, _governance);
-    }
-
-    /**
-     * @notice Sets the LSP fee percentage (governance only)
+     * @notice Sets the LSP fee percentage
      * @param newFee New fee percentage in basis points (100 = 1%)
      */
-    function setLSPFee(uint256 newFee) external onlyGovernance {
+    function setLSPFee(uint256 newFee) external onlyOwner {
         if (newFee > MAX_LSP_FEE) revert FeeExceedsMaximum();                
         exchangeRate();
         uint256 oldFee = lspFee;
