@@ -3,22 +3,17 @@ import { ethers, upgrades, network } from "hardhat";
 async function main() {
     const [deployer] = await ethers.getSigners();
     console.log(`\nNetwork: ${network.name}`);
-    console.log("Deploying LSP contract with account:", deployer.address);
+    console.log("Deploying contracts with account:", deployer.address);
 
-    const matTokenAddress = "0x971fE8DFeBc95D5DB96f32A9242D240D1a876Bb9";
-    const stakingPoolAddress = "0xB576E2b8a94dad427B70Ba2dd7604C22429E06a7";
-    const ownerAddress = "0xfe8FD71D3e33B480930090b97DaDabd3935D836E";
-
-    // For now, set governance to be the same as the owner
-    // This can be updated later via setGovernance
-    const governanceAddress = ownerAddress;
+    const matTokenAddress = "0x638417a14E676DAD23c684E32b5A2880CF0BEE34";
+    const stakingPoolAddress = "0xbd3EafB57A49b5581FB61ADEbF5481CdB68DC01c";
+    const ownerAddress = deployer.address;
 
     console.log("\nUsing addresses:");
     console.log("MAT Token:", matTokenAddress);
     console.log("Staking Pool:", stakingPoolAddress);
     console.log("Owner:", ownerAddress);
 
-    // verifying contracts are accessible
     console.log("\nVerifying contract access...");
     const matVerified = await verifyMATToken(matTokenAddress);
     const poolVerified = await verifyStakingPool(stakingPoolAddress);
@@ -32,8 +27,31 @@ async function main() {
     }
     console.log("Contracts verified successfully");
 
-    // deploy LSP with proxy
-    console.log("\nDeploying LSP...");
+    console.log("\nDeploying FeeDistributionVault...");
+    const FeeDistributionVaultFactory = await ethers.getContractFactory("FeeDistributionVault");
+    
+    const feeVault = await upgrades.deployProxy(
+        FeeDistributionVaultFactory,
+        [ownerAddress, matTokenAddress],
+        {
+            initializer: 'initialize',
+            initialOwner: ownerAddress
+        }
+    );
+    
+    await feeVault.waitForDeployment();
+    const feeVaultAddress = await feeVault.getAddress();
+    console.log("FeeDistributionVault deployed to:", feeVaultAddress);
+    
+    console.log("\nSetting beneficiary...");
+    const setBeneficiaryTx = await feeVault.setBeneficiaries(
+        [ownerAddress], // Just the deployer as beneficiary
+        [100]           // 100% weight
+    );
+    await setBeneficiaryTx.wait();
+    console.log("Beneficiary set to:", ownerAddress);
+
+    console.log("\nDeploying LiquidStakingPool...");
     const LiquidStakingPoolFactory = await ethers.getContractFactory("LiquidStakingPool");
     
     const liquidStakingPool = await upgrades.deployProxy(
@@ -42,23 +60,30 @@ async function main() {
             matTokenAddress,
             stakingPoolAddress,
             ownerAddress,
-            governanceAddress
+            feeVaultAddress
         ],
         {
             initializer: 'initialize',
             initialOwner: ownerAddress
         }
     );
-
+    
     await liquidStakingPool.waitForDeployment();
-
+    
     const lspAddress = await liquidStakingPool.getAddress();
-    console.log("LSP deployed to:", lspAddress);
-
-    const implAddress = await upgrades.erc1967.getImplementationAddress(lspAddress);
-    console.log("LSP Implementation:", implAddress);
+    console.log("LiquidStakingPool deployed to:", lspAddress);
+    
+    const lspImplAddress = await upgrades.erc1967.getImplementationAddress(lspAddress);
+    const feeVaultImplAddress = await upgrades.erc1967.getImplementationAddress(feeVaultAddress);
+    
+    console.log("\nDeployment Summary:");
+    console.log("--------------------");
+    console.log("LiquidStakingPool Proxy:", lspAddress);
+    console.log("LiquidStakingPool Implementation:", lspImplAddress);
+    console.log("FeeDistributionVault Proxy:", feeVaultAddress);
+    console.log("FeeDistributionVault Implementation:", feeVaultImplAddress);
+    console.log("Owner/Beneficiary:", ownerAddress);
 }
-
 
 async function verifyMATToken(address: string) {
     try {

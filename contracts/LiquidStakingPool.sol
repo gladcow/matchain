@@ -16,10 +16,17 @@ contract LiquidStakingPool is
     MATToken public matToken;
     StakingPool public stakingPool;
 
-    address public governance;
+    address public feeVault;
 
     // Default duration for unbonding period
     uint256 public constant UNBONDING_PERIOD = 7 * 24 * 60 * 60;
+
+    // Fee variables
+    uint256 public lspFee;
+    uint256 public constant DEFAULT_LSP_FEE = 1000; // 10%
+    uint256 public constant MAX_LSP_FEE = 2000; // 20%
+    uint256 public accumulatedFees;
+    uint256 public lastRecordedStake;
 
     // Structure to track pending unstake requests
     struct UnstakeRequest {
@@ -38,6 +45,16 @@ contract LiquidStakingPool is
         uint256 unstakeBlock;
     }
     PendingMigration public pendingMigration;
+
+    // Pending fee withdrawals
+    struct PendingFeeWithdrawal {
+        uint256 amount;
+        uint256 unstakeBlock;
+    }
+    PendingFeeWithdrawal public pendingFeeWithdrawal;
+
+    // Reserved storage gap for future upgrades
+    uint256[50] private __gap;
 
     // Events
     event Staked(address indexed user, uint256 matAmount, uint256 stMATAmount);
@@ -58,7 +75,10 @@ contract LiquidStakingPool is
         uint256 amount
     );
     event MigrationCompleted(address indexed newPool, uint256 amount);
-    event GovernanceChanged(address indexed oldGovernance, address indexed newGovernance);
+    event FeeVaultChanged(address indexed oldFeeVault, address indexed newFeeVault);
+    event LSPFeeChanged(uint256 oldFee, uint256 newFee);
+    event FeeWithdrawalRequested(uint256 amount);
+    event FeesWithdrawn(address indexed vault, uint256 amount);
 
     // Errors
     error InsufficientAmount();
@@ -68,13 +88,11 @@ contract LiquidStakingPool is
     error InvalidAddress();
     error NoMigrationPending();
     error StakingPaused();
-    error GovernanceUnauthorizedAccount();
-
-    // Governance modifier
-    modifier onlyGovernance() {
-        require(msg.sender == governance || msg.sender == owner(), GovernanceUnauthorizedAccount());
-        _;
-    }
+    error FeeExceedsMaximum();
+    error NoFeesToWithdraw();
+    error NoPendingWithdrawal();
+    error TransferFailed();
+    error AmountExceedsAvailableFees();
 
     /**
      * @notice Initializes the liquid staking pool contract
@@ -86,13 +104,13 @@ contract LiquidStakingPool is
         address _matToken,
         address _stakingPool,
         address _owner,
-        address _governance
+        address _feeVault
     ) external initializer {
         if (
             _matToken == address(0) ||
             _stakingPool == address(0) ||
             _owner == address(0) ||
-            _governance == address(0)
+            _feeVault == address(0)
         ) revert InvalidAddress();
 
         __ERC20_init("Staked MAT", "stMAT");
@@ -101,20 +119,60 @@ contract LiquidStakingPool is
 
         matToken = MATToken(_matToken);
         stakingPool = StakingPool(_stakingPool);
-        governance = _governance;
-
+        feeVault = _feeVault;
+        lspFee = DEFAULT_LSP_FEE;
+        accumulatedFees = 0;
+        lastRecordedStake = 0;
+        
         // Approve max MAT for the staking pool
         matToken.approve(_stakingPool, type(uint256).max);
     }
 
     /**
-     * @notice Returns the current exchange rate between stMAT and MAT
+     * @notice Returns the current exchange rate between stMAT and MAT while also updating fee accounting
      * @return Rate where 1e18 = 1:1
      */
-    function exchangeRate() public view returns (uint256) {
+    function exchangeRate() public returns (uint256) {
         if (totalSupply() == 0) return 1e18; // Initial 1:1 ratio
-        uint256 totalMATBalance = getTotalMATBalance();
-        return (totalMATBalance * 1e18) / totalSupply();
+        uint256 currentMATBalance = stakingPool.currentStake(address(this));
+        // first deposit case
+        if (lastRecordedStake == 0 && currentMATBalance > 0) {
+            lastRecordedStake = currentMATBalance;
+        }
+        // rewards case
+        else if (currentMATBalance > lastRecordedStake) {
+            uint256 newRewards = currentMATBalance - lastRecordedStake;
+            uint256 feeAmount = (newRewards * lspFee) / 10000;
+            accumulatedFees += feeAmount;
+            lastRecordedStake = currentMATBalance;
+        }
+        // balance decrease case - sanity check
+        else if (currentMATBalance < lastRecordedStake) {
+            lastRecordedStake = currentMATBalance;
+        }
+        uint256 effectiveBalance = currentMATBalance > accumulatedFees ? 
+            currentMATBalance - accumulatedFees : 0;
+        uint256 calculatedRate = (effectiveBalance * 1e18) / totalSupply();
+        return calculatedRate < 1e18 ? 1e18 : calculatedRate;   // never falls below 1:1
+    }
+
+    /**
+     * @notice Returns the current exchange rate without updating state
+     * @return Rate where 1e18 = 1:1
+     */
+    function getExchangeRate() public view returns (uint256) {
+        if (totalSupply() == 0) return 1e18; // Initial 1:1 ratio
+        uint256 currentMATBalance = stakingPool.currentStake(address(this));        
+        uint256 pendingFees = 0;
+        if (lastRecordedStake > 0 && currentMATBalance > lastRecordedStake) {
+            uint256 newRewards = currentMATBalance - lastRecordedStake;
+            pendingFees = (newRewards * lspFee) / 10000;
+        }
+        uint256 totalFees = accumulatedFees + pendingFees;
+        uint256 effectiveBalance = currentMATBalance > totalFees ? 
+            currentMATBalance - totalFees : 0;
+        uint256 calculatedRate = (effectiveBalance * 1e18) / totalSupply();
+        return calculatedRate < 1e18 ? 1e18 : calculatedRate;
     }
 
     /**
@@ -140,8 +198,11 @@ contract LiquidStakingPool is
         require(
             matToken.transferFrom(msg.sender, address(this), amount),
             "MAT transfer failed"
-        );
+        );        
+        uint256 balanceBeforeStake = stakingPool.currentStake(address(this));
         stakingPool.stake(amount);
+        lastRecordedStake = balanceBeforeStake + amount;
+        
         _mint(msg.sender, stMATAmount);
 
         emit Staked(msg.sender, amount, stMATAmount);
@@ -154,7 +215,6 @@ contract LiquidStakingPool is
     function requestUnstake(uint256 stMATAmount) external nonReentrant {
         if (stMATAmount == 0) revert InsufficientAmount();
         if (stMATAmount > balanceOf(msg.sender)) revert InsufficientAmount();
-        // MAT amount at request time
         uint256 matAmount = (stMATAmount * exchangeRate()) / 1e18;
         unstakeRequests[msg.sender].push(
             UnstakeRequest({
@@ -167,6 +227,7 @@ contract LiquidStakingPool is
 
         // initiates the unbonding in staking pool
         stakingPool.unstake(matAmount);
+        lastRecordedStake = stakingPool.currentStake(address(this));
 
         emit UnstakeRequested(msg.sender, stMATAmount, matAmount);
     }
@@ -231,8 +292,9 @@ contract LiquidStakingPool is
      * @notice Changes the staking pool (owner only)
      * @param newPool Address of the new staking pool
      */
-    function changeStakingPool(address newPool) external onlyGovernance {
+    function changeStakingPool(address newPool) external onlyOwner {
         if (newPool == address(0)) revert InvalidPool();
+        exchangeRate();
         address oldPool = address(stakingPool);
         uint256 currentStake = stakingPool.currentStake(address(this));
         if (currentStake > 0) {
@@ -271,21 +333,92 @@ contract LiquidStakingPool is
         if (availableBalance > 0) {
             stakingPool.stake(availableBalance);
         }
+        // reset lastRecordedStake for the new pool
+        lastRecordedStake = stakingPool.currentStake(address(this));
 
         emit MigrationCompleted(pendingMigration.newPool, availableBalance);
-
         delete pendingMigration;
     }
 
     /**
-     * @notice Sets a new governance address (owner only)
-     * @param _governance New governance address
+     * @notice Withdraws accumulated fees to the vault
+     * @param amount Amount of fees to withdraw (must be <= accumulatedFees)
      */
-    function setGovernance(address _governance) external onlyOwner {
-        if (_governance == address(0)) revert InvalidAddress();
-        address oldGovernance = governance;
-        governance = _governance;
-        emit GovernanceChanged(oldGovernance, _governance);
+    function withdrawAccumulatedFees(uint256 amount) external onlyOwner {
+        // fetch latest fees via exchange rate calculation to ensure all rewards are accounted for
+        exchangeRate();        
+        if (accumulatedFees == 0) revert NoFeesToWithdraw();
+        if (amount == 0) revert InsufficientAmount();
+        if (amount > accumulatedFees) revert AmountExceedsAvailableFees();
+
+        // if there is enough available MAT, transfer immediately
+        uint256 availableMAT = matToken.balanceOf(address(this));
+        if (availableMAT >= amount) {
+            accumulatedFees -= amount;  // deduct for immediate transfer
+            bool success = matToken.transfer(feeVault, amount);
+            require(success, "MAT transfer failed");
+            emit FeesWithdrawn(feeVault, amount);
+            return;
+        }
+        // otherwise, initiate an unstake to get the needed MAT
+        uint256 neededAmount = amount - availableMAT;
+        stakingPool.unstake(neededAmount);
+        lastRecordedStake = stakingPool.currentStake(address(this));
+        pendingFeeWithdrawal = PendingFeeWithdrawal({
+            amount: amount,
+            unstakeBlock: block.number
+        });
+        emit FeeWithdrawalRequested(amount);
+    }
+
+    /**
+     * @notice Completes a pending fee withdrawal after unbonding period
+     */
+    function completeFeeWithdrawal() external onlyOwner {
+        if (pendingFeeWithdrawal.amount == 0) revert NoPendingWithdrawal();
+        if (
+            block.number <
+            pendingFeeWithdrawal.unstakeBlock + stakingPool.UNBONDING_PERIOD()
+        ) revert UnbondingNotComplete();
+
+        if (hasClaimableUnstakes(address(this))) {
+            stakingPool.claimUnstakes();
+        }
+        uint256 amount = pendingFeeWithdrawal.amount;
+        if (matToken.balanceOf(address(this)) < amount) revert InsufficientAmount();
+        // safe guard for over-withdrawal
+        if (amount > accumulatedFees) {
+            amount = accumulatedFees;
+        }
+        accumulatedFees -= amount;  // deduct for withdrawal
+        delete pendingFeeWithdrawal;
+
+        bool success = matToken.transfer(feeVault, amount);
+        require(success, "MAT transfer failed");
+        emit FeesWithdrawn(feeVault, amount);
+    }
+
+     /**
+     * @notice Sets a new fee vault address
+     * @param _feeVault New fee vault address
+     */
+    function setFeeVault(address _feeVault) external onlyOwner {
+        if (_feeVault == address(0)) revert InvalidAddress();
+        address oldFeeVault = feeVault;
+        feeVault = _feeVault;
+        emit FeeVaultChanged(oldFeeVault, _feeVault);
+    }
+
+    /**
+     * @notice Sets the LSP fee percentage
+     * @param newFee New fee percentage in basis points (100 = 1%)
+     */
+    function setLSPFee(uint256 newFee) external onlyOwner {
+        if (newFee > MAX_LSP_FEE) revert FeeExceedsMaximum();                
+        exchangeRate();
+        uint256 oldFee = lspFee;
+        lspFee = newFee;
+        emit LSPFeeChanged(oldFee, newFee);
     }
 
     /**
