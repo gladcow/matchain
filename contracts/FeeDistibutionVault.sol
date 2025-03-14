@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: UNLICENSED
 pragma solidity ^0.8.10;
 
 import "@openzeppelin/contracts-upgradeable/access/OwnableUpgradeable.sol";
@@ -13,13 +14,17 @@ contract FeeDistributionVault is
 {
     using SafeERC20 for IERC20;
 
+    IERC20 public matToken;
+
     // Beneficiary structure with address and weight
     struct Beneficiary {
         address addr;
         uint256 weight;
     }
+    
     // Array of all beneficiaries
     Beneficiary[] public beneficiaries;
+    
     // Sum of all weights to calculate proportions
     uint256 public totalWeight;
 
@@ -28,13 +33,7 @@ contract FeeDistributionVault is
         uint256 totalBeneficiaries,
         uint256 newTotalWeight
     );
-    event TokensDistributed(address indexed token, uint256 totalAmount);
-    event NativeTokensDistributed(uint256 totalAmount);
-    event EmergencyWithdrawal(
-        address indexed token,
-        address indexed recipient,
-        uint256 amount
-    );
+    event TokensDistributed(uint256 totalAmount);
 
     // Errors
     error InvalidAddress();
@@ -44,23 +43,19 @@ contract FeeDistributionVault is
     error NoBeneficiariesSet();
     error NoTokensToDistribute();
     error TransferFailed();
-    error InsufficientBalance();
     error IndexOutOfBounds();
     error TotalWeightIsZero();
 
-    uint256[50] private __gap;
+    uint256[25] private __gap;
 
-    function initialize(address initialOwner) external initializer {
-        if (initialOwner == address(0)) revert InvalidAddress();
+    function initialize(address initialOwner, address _matToken) external initializer {
+        if (initialOwner == address(0) || _matToken == address(0)) revert InvalidAddress();
 
         __Ownable_init(initialOwner);
         __ReentrancyGuard_init();
+        
+        matToken = IERC20(_matToken);
     }
-
-    /**
-     * @notice Allows the contract to receive native coins
-     */
-    receive() external payable {}
 
     /**
      * @notice Sets or updates the list of beneficiaries and their weights
@@ -73,15 +68,18 @@ contract FeeDistributionVault is
     ) external onlyOwner {
         if (addresses.length != weights.length) revert ArrayLengthMismatch();
         if (addresses.length == 0) revert EmptyBeneficiaries();
+        
         // clear existing array
         delete beneficiaries;
         uint256 newTotalWeight = 0;
+        
         for (uint256 i = 0; i < addresses.length; i++) {
             if (addresses[i] == address(0)) revert InvalidAddress();
             if (weights[i] == 0) revert ZeroWeight();
             beneficiaries.push(Beneficiary(addresses[i], weights[i]));
             newTotalWeight += weights[i];
         }
+        
         totalWeight = newTotalWeight;
         emit BeneficiariesUpdated(beneficiaries.length, totalWeight);
     }
@@ -125,6 +123,7 @@ contract FeeDistributionVault is
         uint256 totalAmount
     ) public view returns (uint256) {
         if (totalWeight == 0) revert TotalWeightIsZero();
+
         for (uint256 i = 0; i < beneficiaries.length; i++) {
             if (beneficiaries[i].addr == beneficiaryAddress) {
                 return (totalAmount * beneficiaries[i].weight) / totalWeight;
@@ -134,89 +133,35 @@ contract FeeDistributionVault is
     }
 
     /**
-     * @notice Distributes the contract's balance of a specific token to all beneficiaries
-     * @param token Address of the ERC20 token to distribute
+     * @notice Distributes the contract's balance of MAT tokens to all beneficiaries
      */
-    function distributeToken(address token) external nonReentrant {
+    function distribute() external nonReentrant {
         if (beneficiaries.length == 0) revert NoBeneficiariesSet();
-        IERC20 tokenContract = IERC20(token);
-        uint256 balance = tokenContract.balanceOf(address(this));
+        
+        uint256 balance = matToken.balanceOf(address(this));
         if (balance == 0) revert NoTokensToDistribute();
 
         uint256 distributedAmount = 0;
+        
         // distribute to all beneficiaries except the last one
         for (uint256 i = 0; i < beneficiaries.length - 1; i++) {
             uint256 share = calculateShare(i, balance);
             if (share > 0) {
-                tokenContract.safeTransfer(beneficiaries[i].addr, share);
+                matToken.safeTransfer(beneficiaries[i].addr, share);
                 distributedAmount += share;
             }
         }
+        
         // send remaining amount to the last beneficiary to avoid dust
         uint256 remainingAmount = balance - distributedAmount;
         if (remainingAmount > 0) {
-            tokenContract.safeTransfer(
+            matToken.safeTransfer(
                 beneficiaries[beneficiaries.length - 1].addr,
                 remainingAmount
             );
         }
-        emit TokensDistributed(token, balance);
-    }
-
-    /**
-     * @notice Distributes the contract's native token balance to all beneficiaries (such as BNB)
-     */
-    function distributeNativeToken() external nonReentrant {
-        if (beneficiaries.length == 0) revert NoBeneficiariesSet();
-        uint256 balance = address(this).balance;
-        if (balance == 0) revert NoTokensToDistribute();
-
-        uint256 distributedAmount = 0;
-
-        for (uint256 i = 0; i < beneficiaries.length - 1; i++) {
-            uint256 share = calculateShare(i, balance);
-            if (share > 0) {
-                (bool success, ) = beneficiaries[i].addr.call{value: share}("");
-                if (!success) revert TransferFailed();
-                distributedAmount += share;
-            }
-        }
-        uint256 remainingAmount = balance - distributedAmount;
-        if (remainingAmount > 0) {
-            (bool success, ) = beneficiaries[beneficiaries.length - 1]
-                .addr
-                .call{value: remainingAmount}("");
-            if (!success) revert TransferFailed();
-        }
-
-        emit NativeTokensDistributed(balance);
-    }
-
-    /**
-     * @notice Emergency function to withdraw any stuck tokens
-     * @param token Address of the token to withdraw (address(0) for native token)
-     * @param recipient Address to receive the withdrawn tokens
-     * @param amount Amount to withdraw
-     */
-    function emergencyWithdraw(
-        address token,
-        address recipient,
-        uint256 amount
-    ) external onlyOwner nonReentrant {
-        if (recipient == address(0)) revert InvalidAddress();
-        if (token == address(0)) {
-            // native token withdrawal
-            if (amount > address(this).balance) revert InsufficientBalance();
-            (bool success, ) = recipient.call{value: amount}("");
-            if (!success) revert TransferFailed();
-        } else {
-            // ERC20 token withdrawal
-            IERC20 tokenContract = IERC20(token);
-            if (amount > tokenContract.balanceOf(address(this)))
-                revert InsufficientBalance();
-            tokenContract.safeTransfer(recipient, amount);
-        }
-        emit EmergencyWithdrawal(token, recipient, amount);
+        
+        emit TokensDistributed(balance);
     }
 
     /**
