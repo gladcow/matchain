@@ -54,6 +54,7 @@ contract LiquidStakingPool is
     // flash unstake data
     uint256 public flashPool;
     uint256 public flashUnstakeFee;
+    uint256 public constant DEFAULT_FLASH_FEE = 1000; // 10%
 
     // Reserved storage gap for future upgrades
     uint256[50] private __gap;
@@ -84,6 +85,7 @@ contract LiquidStakingPool is
     event FlashUnstaked(address indexed user,  uint256 amount);
     event FlashPoolAdd(uint256 amount);
     event FlashPoolWithdraw(uint256 amount);
+    event FlashUnstakeFeeChanged(uint256 oldFee,  uint256 newFee);
 
     // Errors
     error InsufficientAmount();
@@ -129,6 +131,7 @@ contract LiquidStakingPool is
         lspFee = DEFAULT_LSP_FEE;
         accumulatedFees = 0;
         lastRecordedStake = 0;
+        flashUnstakeFee = DEFAULT_FLASH_FEE;
         
         // Approve max MAT for the staking pool
         matToken.approve(_stakingPool, type(uint256).max);
@@ -291,9 +294,6 @@ contract LiquidStakingPool is
         if (stMATAmount == 0) revert InsufficientAmount();
         if (stMATAmount > balanceOf(msg.sender)) revert InsufficientAmount();
         uint256 matAmount = (stMATAmount * exchangeRate()) / 1e18;
-        // apply flash unstake fee
-        matAmount = matAmount * (10000 - flashUnstakeFee) / 10000;
-        if (matAmount > flashPool) revert InsufficientFlashPool();
         unstakeRequests[owner()].push(
             UnstakeRequest({
                 stMATAmount: stMATAmount,
@@ -306,6 +306,10 @@ contract LiquidStakingPool is
         // initiates the unbonding in staking pool
         stakingPool.unstake(matAmount);
         lastRecordedStake = stakingPool.currentStake(address(this));
+
+        // apply flash unstake fee
+        matAmount = matAmount * (10000 - flashUnstakeFee) / 10000;
+        if (matAmount > flashPool) revert InsufficientFlashPool();
 
         flashPool -= matAmount;
         if (!matToken.transfer(msg.sender, matAmount)) revert TransferFailed();
@@ -365,6 +369,12 @@ contract LiquidStakingPool is
             revert TransferFailed();
         flashPool += amount;
         emit FlashPoolAdd(amount);
+    }
+
+    function setFlashUnstakeFee(uint256 fee) external onlyOwner {
+        uint256 oldFee = flashUnstakeFee;
+        flashUnstakeFee = fee;
+        emit FlashUnstakeFeeChanged(oldFee, flashUnstakeFee);
     }
 
     function withdrawFromFlashPool(uint256 amount) external onlyOwner {

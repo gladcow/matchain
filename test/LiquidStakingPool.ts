@@ -71,7 +71,7 @@ describe("LiquidStakingPool", function () {
         const stakingPool2 = await ethers.getContractAt("StakingPool", pool2Address) as StakingPool;
 
         const FeeDistributionVaultFactory = await hre.ethers.getContractFactory("FeeDistributionVault");
-        const feeVault = (await upgrades.deployProxy(FeeDistributionVaultFactory, [owner.address, await token.getAddress()])) as FeeDistributionVault;
+        const feeVault = (await upgrades.deployProxy(FeeDistributionVaultFactory, [owner.address, token.target])) as FeeDistributionVault;
         await feeVault.waitForDeployment();
         // initial beneficiaries
         await feeVault.setBeneficiaries(
