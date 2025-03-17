@@ -53,6 +53,11 @@ contract LiquidStakingPool is
     }
     PendingFeeWithdrawal public pendingFeeWithdrawal;
 
+    // flash unstake data
+    uint256 public flashPool;
+    address public flashOperator;
+    uint256 public flashUnstakeFee;
+
     // Reserved storage gap for future upgrades
     uint256[50] private __gap;
 
@@ -79,6 +84,10 @@ contract LiquidStakingPool is
     event LSPFeeChanged(uint256 oldFee, uint256 newFee);
     event FeeWithdrawalRequested(uint256 amount);
     event FeesWithdrawn(address indexed vault, uint256 amount);
+    event FlashUnstaked(address indexed user,  uint256 amount);
+    event FlashPoolAdd(uint256 amount);
+    event FlashPoolWithdraw(uint256 amount);
+    event FlashOperatorChanged(address oldOperator,  address newOperator);
 
     // Errors
     error InsufficientAmount();
@@ -93,6 +102,7 @@ contract LiquidStakingPool is
     error NoPendingWithdrawal();
     error TransferFailed();
     error AmountExceedsAvailableFees();
+    error InsufficientFlashPool();
 
     /**
      * @notice Initializes the liquid staking pool contract
@@ -104,13 +114,15 @@ contract LiquidStakingPool is
         address _matToken,
         address _stakingPool,
         address _owner,
-        address _feeVault
+        address _feeVault,
+        address _flashOperator
     ) external initializer {
         if (
             _matToken == address(0) ||
             _stakingPool == address(0) ||
             _owner == address(0) ||
-            _feeVault == address(0)
+            _feeVault == address(0) ||
+            _flashOperator == address(0)
         ) revert InvalidAddress();
 
         __ERC20_init("Staked MAT", "stMAT");
@@ -120,6 +132,7 @@ contract LiquidStakingPool is
         matToken = MATToken(_matToken);
         stakingPool = StakingPool(_stakingPool);
         feeVault = _feeVault;
+        flashOperator = _flashOperator;
         lspFee = DEFAULT_LSP_FEE;
         accumulatedFees = 0;
         lastRecordedStake = 0;
@@ -286,6 +299,106 @@ contract LiquidStakingPool is
             "MAT transfer failed"
         );
         emit Unstaked(msg.sender, totalMATToTransfer, totalMATToTransfer);
+    }
+
+    function flashUnstake(uint256 stMATAmount) external nonReentrant {
+        if (stMATAmount == 0) revert InsufficientAmount();
+        if (stMATAmount > balanceOf(msg.sender)) revert InsufficientAmount();
+        uint256 matAmount = (stMATAmount * exchangeRate()) / 1e18;
+        // apply flash unstake fee
+        matAmount = matAmount * (10000 - flashUnstakeFee) / 10000;
+        if (matAmount > flashPool) revert InsufficientFlashPool();
+        unstakeRequests[flashOperator].push(
+            UnstakeRequest({
+                stMATAmount: stMATAmount,
+                matAtRequest: matAmount,
+                requestBlock: block.number
+            })
+        );
+        _burn(msg.sender, stMATAmount);
+
+        // initiates the unbonding in staking pool
+        stakingPool.unstake(matAmount);
+        lastRecordedStake = stakingPool.currentStake(address(this));
+
+        flashPool -= matAmount;
+        require(
+            matToken.transfer(msg.sender, matAmount),
+            "MAT transfer failed"
+        );
+
+        emit FlashUnstaked(msg.sender, stMATAmount);
+    }
+
+    function claimPendingFlashUnstake() external nonReentrant {
+        UnstakeRequest[] storage requests = unstakeRequests[flashOperator];
+        if (requests.length == 0) revert NoUnstakeRequests();
+
+        uint256 totalMATToTransfer = 0;
+        uint256 newLength = 0;
+
+        // stakingPool's unbonding period
+        uint256 poolUnbondingPeriod = stakingPool.UNBONDING_PERIOD();
+
+        // process all requests
+        for (uint256 i = 0; i < requests.length; i++) {
+            UnstakeRequest memory request = requests[i];
+            uint256 blocksSinceRequest = block.number - request.requestBlock;
+
+            // check if both unbonding periods are satisfied
+            bool lspUnbondingComplete = blocksSinceRequest >= UNBONDING_PERIOD;
+            bool poolUnbondingComplete = blocksSinceRequest >=
+                        poolUnbondingPeriod;
+
+            if (lspUnbondingComplete && poolUnbondingComplete) {
+                totalMATToTransfer += request.matAtRequest;
+            } else {
+                if (i != newLength) {
+                    requests[newLength] = requests[i];
+                }
+                newLength++;
+            }
+        }
+        // remove processed requests
+        while (requests.length > newLength) {
+            requests.pop();
+        }
+
+        if (totalMATToTransfer == 0) revert UnbondingNotComplete();
+
+        uint256 initialBalance = matToken.balanceOf(address(this));
+        if (hasClaimableUnstakes(address(this))) {
+            stakingPool.claimUnstakes();
+            uint256 newBalance = matToken.balanceOf(address(this));
+            require(
+                newBalance >= initialBalance + totalMATToTransfer,
+                "Insufficient MAT received from StakingPool"
+            );
+        }
+        flashPool += totalMATToTransfer;
+        emit Unstaked(flashOperator, totalMATToTransfer, totalMATToTransfer);
+    }
+
+    function addToFlashPool(uint256 amount) external nonReentrant {
+        require(amount > 0, "Wrong amount");
+        require(matToken.transferFrom(msg.sender, address(this),  amount), "Failed to tranfer funds");
+        flashPool += amount;
+        emit FlashPoolAdd(amount);
+    }
+
+    function withdrawFromFlashPool(uint256 amount) external nonReentrant {
+        require(msg.sender == flashOperator, "Flash operator only");
+        require(amount > 0, "Wrong amount");
+        require(amount <= flashPool, "Insufficient finds");
+        require(matToken.transferFrom(address(this), flashOperator, amount), "Failed to tranfer funds");
+        flashPool -= amount;
+        emit FlashPoolWithdraw(amount);
+    }
+
+    function setFlashOperator(address newOperator) external onlyOwner {
+        address oldOperator = flashOperator;
+        flashOperator = newOperator;
+        emit FlashOperatorChanged(oldOperator,  newOperator);
     }
 
     /**
