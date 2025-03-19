@@ -3,15 +3,13 @@ pragma solidity ^0.8.10;
 
 import "@openzeppelin/contracts-upgradeable/token/ERC20/ERC20Upgradeable.sol";
 import "@openzeppelin/contracts-upgradeable/access/OwnableUpgradeable.sol";
-import "@openzeppelin/contracts-upgradeable/utils/ReentrancyGuardUpgradeable.sol";
 import "./StakingPool.sol";
 import "./MATToken.sol";
 
 contract LiquidStakingPool is
     Initializable,
     ERC20Upgradeable,
-    OwnableUpgradeable,
-    ReentrancyGuardUpgradeable
+    OwnableUpgradeable
 {
     MATToken public matToken;
     StakingPool public stakingPool;
@@ -53,6 +51,11 @@ contract LiquidStakingPool is
     }
     PendingFeeWithdrawal public pendingFeeWithdrawal;
 
+    // flash unstake data
+    uint256 public flashPool;
+    uint256 public flashUnstakeFee;
+    uint256 public constant DEFAULT_FLASH_FEE = 1000; // 10%
+
     // Reserved storage gap for future upgrades
     uint256[50] private __gap;
 
@@ -79,6 +82,10 @@ contract LiquidStakingPool is
     event LSPFeeChanged(uint256 oldFee, uint256 newFee);
     event FeeWithdrawalRequested(uint256 amount);
     event FeesWithdrawn(address indexed vault, uint256 amount);
+    event FlashUnstaked(address indexed user,  uint256 amount);
+    event FlashPoolAdd(uint256 amount);
+    event FlashPoolWithdraw(uint256 amount);
+    event FlashUnstakeFeeChanged(uint256 oldFee,  uint256 newFee);
 
     // Errors
     error InsufficientAmount();
@@ -93,6 +100,8 @@ contract LiquidStakingPool is
     error NoPendingWithdrawal();
     error TransferFailed();
     error AmountExceedsAvailableFees();
+    error InsufficientFlashPool();
+    error UnsufficientUnstaked();
 
     /**
      * @notice Initializes the liquid staking pool contract
@@ -115,7 +124,6 @@ contract LiquidStakingPool is
 
         __ERC20_init("Staked MAT", "stMAT");
         __Ownable_init(_owner);
-        __ReentrancyGuard_init();
 
         matToken = MATToken(_matToken);
         stakingPool = StakingPool(_stakingPool);
@@ -123,6 +131,7 @@ contract LiquidStakingPool is
         lspFee = DEFAULT_LSP_FEE;
         accumulatedFees = 0;
         lastRecordedStake = 0;
+        flashUnstakeFee = DEFAULT_FLASH_FEE;
         
         // Approve max MAT for the staking pool
         matToken.approve(_stakingPool, type(uint256).max);
@@ -191,14 +200,12 @@ contract LiquidStakingPool is
      * @notice Stakes MAT and returns stMAT based on the current exchange rate
      * @param amount Amount of MAT to stake
      */
-    function stake(uint256 amount) external nonReentrant {
+    function stake(uint256 amount) external {
         if (pendingMigration.amount > 0) revert StakingPaused();
         if (amount == 0) revert InsufficientAmount();
         uint256 stMATAmount = (amount * 1e18) / exchangeRate();
-        require(
-            matToken.transferFrom(msg.sender, address(this), amount),
-            "MAT transfer failed"
-        );        
+        if(!matToken.transferFrom(msg.sender, address(this), amount))
+            revert TransferFailed();
         uint256 balanceBeforeStake = stakingPool.currentStake(address(this));
         stakingPool.stake(amount);
         lastRecordedStake = balanceBeforeStake + amount;
@@ -212,7 +219,7 @@ contract LiquidStakingPool is
      * @notice Initiates unstaking process by burning stMAT
      * @param stMATAmount Amount of stMAT to unstake
      */
-    function requestUnstake(uint256 stMATAmount) external nonReentrant {
+    function requestUnstake(uint256 stMATAmount) external {
         if (stMATAmount == 0) revert InsufficientAmount();
         if (stMATAmount > balanceOf(msg.sender)) revert InsufficientAmount();
         uint256 matAmount = (stMATAmount * exchangeRate()) / 1e18;
@@ -236,7 +243,7 @@ contract LiquidStakingPool is
      * @notice Claims unstaked MAT after both LSP and StakingPool unbonding periods are satisfied
      * @dev Processes all eligible unstake requests and transfers MAT to user
      */
-    function claimUnstake() external nonReentrant {
+    function claimUnstake() external {
         UnstakeRequest[] storage requests = unstakeRequests[msg.sender];
         if (requests.length == 0) revert NoUnstakeRequests();
 
@@ -276,16 +283,107 @@ contract LiquidStakingPool is
         if (hasClaimableUnstakes(address(this))) {
             stakingPool.claimUnstakes();
             uint256 newBalance = matToken.balanceOf(address(this));
-            require(
-                newBalance >= initialBalance + totalMATToTransfer,
-                "Insufficient MAT received from StakingPool"
-            );
+            if(newBalance < initialBalance + totalMATToTransfer) revert UnsufficientUnstaked();
         }
-        require(
-            matToken.transfer(msg.sender, totalMATToTransfer),
-            "MAT transfer failed"
-        );
+        if (!matToken.transfer(msg.sender, totalMATToTransfer))
+            revert TransferFailed();
         emit Unstaked(msg.sender, totalMATToTransfer, totalMATToTransfer);
+    }
+
+    function flashUnstake(uint256 stMATAmount) external {
+        if (stMATAmount == 0) revert InsufficientAmount();
+        if (stMATAmount > balanceOf(msg.sender)) revert InsufficientAmount();
+        uint256 matAmount = (stMATAmount * exchangeRate()) / 1e18;
+        unstakeRequests[address(this)].push(
+            UnstakeRequest({
+                stMATAmount: stMATAmount,
+                matAtRequest: matAmount,
+                requestBlock: block.number
+            })
+        );
+        _burn(msg.sender, stMATAmount);
+
+        // initiates the unbonding in staking pool
+        stakingPool.unstake(matAmount);
+        lastRecordedStake = stakingPool.currentStake(address(this));
+
+        // apply flash unstake fee
+        matAmount = matAmount * (10000 - flashUnstakeFee) / 10000;
+        if (matAmount > flashPool) revert InsufficientFlashPool();
+
+        flashPool -= matAmount;
+        if (!matToken.transfer(msg.sender, matAmount)) revert TransferFailed();
+
+        emit FlashUnstaked(msg.sender, stMATAmount);
+    }
+
+    function claimPendingFlashUnstake() external {
+        UnstakeRequest[] storage requests = unstakeRequests[address(this)];
+        if (requests.length == 0) revert NoUnstakeRequests();
+
+        uint256 totalMATToTransfer = 0;
+        uint256 newLength = 0;
+
+        // stakingPool's unbonding period
+        uint256 poolUnbondingPeriod = stakingPool.UNBONDING_PERIOD();
+
+        // process all requests
+        for (uint256 i = 0; i < requests.length; i++) {
+            UnstakeRequest memory request = requests[i];
+            uint256 blocksSinceRequest = block.number - request.requestBlock;
+
+            // check if both unbonding periods are satisfied
+            bool lspUnbondingComplete = blocksSinceRequest >= UNBONDING_PERIOD;
+            bool poolUnbondingComplete = blocksSinceRequest >=
+                        poolUnbondingPeriod;
+
+            if (lspUnbondingComplete && poolUnbondingComplete) {
+                totalMATToTransfer += request.matAtRequest;
+            } else {
+                if (i != newLength) {
+                    requests[newLength] = requests[i];
+                }
+                newLength++;
+            }
+        }
+        // remove processed requests
+        while (requests.length > newLength) {
+            requests.pop();
+        }
+
+        if (totalMATToTransfer == 0) revert UnbondingNotComplete();
+
+        uint256 initialBalance = matToken.balanceOf(address(this));
+        if (hasClaimableUnstakes(address(this))) {
+            stakingPool.claimUnstakes();
+            uint256 newBalance = matToken.balanceOf(address(this));
+            if(newBalance < initialBalance + totalMATToTransfer) revert UnsufficientUnstaked();
+        }
+        flashPool += totalMATToTransfer;
+        emit Unstaked(address(this), totalMATToTransfer, totalMATToTransfer);
+    }
+
+    function addToFlashPool(uint256 amount) external {
+        if (amount == 0) revert InsufficientAmount();
+        if (!matToken.transferFrom(msg.sender, address(this),  amount))
+            revert TransferFailed();
+        flashPool += amount;
+        emit FlashPoolAdd(amount);
+    }
+
+    function setFlashUnstakeFee(uint256 fee) external onlyOwner {
+        uint256 oldFee = flashUnstakeFee;
+        flashUnstakeFee = fee;
+        emit FlashUnstakeFeeChanged(oldFee, flashUnstakeFee);
+    }
+
+    function withdrawFromFlashPool(uint256 amount) external onlyOwner {
+        if (amount == 0) revert InsufficientAmount();
+        if (amount > flashPool) revert InsufficientFlashPool();
+        if(!matToken.transfer(owner(), amount))
+            revert TransferFailed();
+        flashPool -= amount;
+        emit FlashPoolWithdraw(amount);
     }
 
     /**
@@ -344,7 +442,7 @@ contract LiquidStakingPool is
      * @notice Withdraws accumulated fees to the vault
      * @param amount Amount of fees to withdraw (must be <= accumulatedFees)
      */
-    function withdrawAccumulatedFees(uint256 amount) external onlyOwner {
+    function withdrawAccumulatedFees(uint256 amount) external onlyOwner{
         // fetch latest fees via exchange rate calculation to ensure all rewards are accounted for
         exchangeRate();        
         if (accumulatedFees == 0) revert NoFeesToWithdraw();
@@ -355,8 +453,7 @@ contract LiquidStakingPool is
         uint256 availableMAT = matToken.balanceOf(address(this));
         if (availableMAT >= amount) {
             accumulatedFees -= amount;  // deduct for immediate transfer
-            bool success = matToken.transfer(feeVault, amount);
-            require(success, "MAT transfer failed");
+            if (!matToken.transfer(feeVault, amount)) revert TransferFailed();
             emit FeesWithdrawn(feeVault, amount);
             return;
         }
@@ -393,8 +490,7 @@ contract LiquidStakingPool is
         accumulatedFees -= amount;  // deduct for withdrawal
         delete pendingFeeWithdrawal;
 
-        bool success = matToken.transfer(feeVault, amount);
-        require(success, "MAT transfer failed");
+        if (!matToken.transfer(feeVault, amount)) revert TransferFailed();
         emit FeesWithdrawn(feeVault, amount);
     }
 
@@ -414,7 +510,7 @@ contract LiquidStakingPool is
      * @param newFee New fee percentage in basis points (100 = 1%)
      */
     function setLSPFee(uint256 newFee) external onlyOwner {
-        if (newFee > MAX_LSP_FEE) revert FeeExceedsMaximum();                
+        if (newFee > MAX_LSP_FEE) revert FeeExceedsMaximum();
         exchangeRate();
         uint256 oldFee = lspFee;
         lspFee = newFee;
