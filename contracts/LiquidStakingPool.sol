@@ -102,7 +102,6 @@ contract LiquidStakingPool is
     error AmountExceedsAvailableFees();
     error InsufficientFlashPool();
     error UnsufficientUnstaked();
-    error OwnerCantStake();
 
     /**
      * @notice Initializes the liquid staking pool contract
@@ -204,7 +203,6 @@ contract LiquidStakingPool is
     function stake(uint256 amount) external {
         if (pendingMigration.amount > 0) revert StakingPaused();
         if (amount == 0) revert InsufficientAmount();
-        if (msg.sender == owner()) revert OwnerCantStake();
         uint256 stMATAmount = (amount * 1e18) / exchangeRate();
         if(!matToken.transferFrom(msg.sender, address(this), amount))
             revert TransferFailed();
@@ -296,7 +294,7 @@ contract LiquidStakingPool is
         if (stMATAmount == 0) revert InsufficientAmount();
         if (stMATAmount > balanceOf(msg.sender)) revert InsufficientAmount();
         uint256 matAmount = (stMATAmount * exchangeRate()) / 1e18;
-        unstakeRequests[owner()].push(
+        unstakeRequests[address(this)].push(
             UnstakeRequest({
                 stMATAmount: stMATAmount,
                 matAtRequest: matAmount,
@@ -320,7 +318,7 @@ contract LiquidStakingPool is
     }
 
     function claimPendingFlashUnstake() external {
-        UnstakeRequest[] storage requests = unstakeRequests[owner()];
+        UnstakeRequest[] storage requests = unstakeRequests[address(this)];
         if (requests.length == 0) revert NoUnstakeRequests();
 
         uint256 totalMATToTransfer = 0;
@@ -362,7 +360,7 @@ contract LiquidStakingPool is
             if(newBalance < initialBalance + totalMATToTransfer) revert UnsufficientUnstaked();
         }
         flashPool += totalMATToTransfer;
-        emit Unstaked(owner(), totalMATToTransfer, totalMATToTransfer);
+        emit Unstaked(address(this), totalMATToTransfer, totalMATToTransfer);
     }
 
     function addToFlashPool(uint256 amount) external {
