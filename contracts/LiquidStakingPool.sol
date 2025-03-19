@@ -102,6 +102,7 @@ contract LiquidStakingPool is
     error AmountExceedsAvailableFees();
     error InsufficientFlashPool();
     error UnsufficientUnstaked();
+    error OwnerCantStake();
 
     /**
      * @notice Initializes the liquid staking pool contract
@@ -203,6 +204,7 @@ contract LiquidStakingPool is
     function stake(uint256 amount) external {
         if (pendingMigration.amount > 0) revert StakingPaused();
         if (amount == 0) revert InsufficientAmount();
+        if (msg.sender == owner()) revert OwnerCantStake();
         uint256 stMATAmount = (amount * 1e18) / exchangeRate();
         if(!matToken.transferFrom(msg.sender, address(this), amount))
             revert TransferFailed();
