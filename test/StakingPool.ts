@@ -202,15 +202,45 @@ describe("StakingPool", function () {
         it("Should allow delegators to stake tokens", async function () {
             const { pool, token, delegator1 } = await loadFixture(deployFixture);
 
-            await token.transfer(delegator1, BigInt(100_000) * BigInt(10 ** 18));
-            await token.connect(delegator1).approve(pool, BigInt(100_000) * BigInt(10 ** 18));
+            const stakingAmount = BigInt(10_000) * BigInt(10 ** 18);
+            await token.transfer(delegator1, stakingAmount);
+            await token.connect(delegator1).approve(pool, stakingAmount);
 
-            await expect(pool.connect(delegator1).stake(BigInt(100_000) * BigInt(10 ** 18)))
+            await expect(pool.connect(delegator1).stake(stakingAmount))
                 .to.emit(pool, "Staked")
-                .withArgs(await delegator1.getAddress(), BigInt(100_000) * BigInt(10 ** 18));
+                .withArgs(await delegator1.getAddress(), stakingAmount);
 
-            expect(await pool.currentStake(await delegator1.getAddress())).to.equal(BigInt(100_000) * BigInt(10 ** 18));
-            expect(await pool.totalStake()).to.equal(BigInt(1_100_000) * BigInt(10 ** 18));
+            expect(await pool.currentStake(await delegator1.getAddress())).to.equal(stakingAmount);
+            expect(await pool.totalStake()).to.equal(BigInt(1_000_000) * BigInt(10 ** 18) + stakingAmount);
+        });
+
+        it("Rounding errors in current stake calculation", async function () {
+            const { pool, token, delegator1, delegator2,  poolOwner } = await loadFixture(deployFixture);
+
+            await token.transfer(delegator2, BigInt(1_234_137) * BigInt(10**18));
+            await token.connect(delegator2).approve(pool, BigInt(1_234_137) * BigInt(10**18));
+
+            await expect(pool.connect(delegator2).stake(BigInt(1_234_137) * BigInt(10**18)))
+                .to.emit(pool, "Staked");
+
+            await token.transfer(poolOwner, BigInt(5671) * BigInt(10**18));
+            await token.connect(poolOwner).approve(pool, BigInt(5671) * BigInt(10**18));
+
+            await expect(pool.connect(poolOwner).stake(BigInt(5671) * BigInt(10**18)))
+                .to.emit(pool, "Staked");
+
+            await mine(175);
+            await token.rewardDistribution();
+
+            const stakingAmount = BigInt(10_000) * BigInt(10 ** 18);
+            await token.transfer(delegator1, stakingAmount);
+            await token.connect(delegator1).approve(pool, stakingAmount);
+
+            await expect(pool.connect(delegator1).stake(stakingAmount))
+                .to.emit(pool, "Staked")
+                .withArgs(await delegator1.getAddress(), stakingAmount);
+
+            expect(await pool.currentStake(await delegator1.getAddress())).to.equal(stakingAmount);
         });
 
         it("Should fail if delegator has insufficient tokens", async function () {

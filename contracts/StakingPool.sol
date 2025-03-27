@@ -153,9 +153,9 @@ contract StakingPool is Initializable, OwnableUpgradeable {
      */
     function currentStake(address staker) public view returns (uint256) {
         if (staker == owner()) {
-            return selfStake * ratio / RATIO_PRECISION;
+            return (selfStake * ratio + RATIO_PRECISION - 1)/ RATIO_PRECISION;
         }
-        return stakes[staker] * ratio / RATIO_PRECISION;
+        return (stakes[staker] * ratio + RATIO_PRECISION - 1)/ RATIO_PRECISION;
     }
 
     /**
