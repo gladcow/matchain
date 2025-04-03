@@ -428,15 +428,20 @@ contract LiquidStakingPool is
         stakingPool = newStakingPool;
         matToken.approve(pendingMigration.newPool, type(uint256).max);
 
-        // stake the available funds
-        uint256 availableBalance = matToken.balanceOf(address(this));
-        if (availableBalance > 0) {
-            stakingPool.stake(availableBalance);
+        // stake the available funds - excluding flashPool & unclaimed user unstakes
+        uint256 totalBalance = matToken.balanceOf(address(this));
+        uint256 reservedBalance = flashPool + totalPendingClaims;
+        uint256 availableForStaking = totalBalance > reservedBalance ? 
+                                    totalBalance - reservedBalance : 0;
+
+        if (availableForStaking > 0) {
+            stakingPool.stake(availableForStaking);
         }
+
         // reset lastRecordedStake for the new pool
         lastRecordedStake = stakingPool.currentStake(address(this));
 
-        emit MigrationCompleted(pendingMigration.newPool, availableBalance);
+        emit MigrationCompleted(pendingMigration.newPool, availableForStaking);
         delete pendingMigration;
     }
 
