@@ -207,9 +207,8 @@ contract LiquidStakingPool is
         uint256 stMATAmount = (amount * 1e18) / exchangeRate();
         if(!matToken.transferFrom(msg.sender, address(this), amount))
             revert TransferFailed();
-        uint256 balanceBeforeStake = stakingPool.currentStake(address(this));
         stakingPool.stake(amount);
-        lastRecordedStake = balanceBeforeStake + amount;
+        lastRecordedStake = stakingPool.currentStake(address(this));
         
         _mint(msg.sender, stMATAmount);
 
