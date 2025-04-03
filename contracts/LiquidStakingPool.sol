@@ -456,6 +456,8 @@ contract LiquidStakingPool is
         if (amount == 0) revert InsufficientAmount();
         if (amount > accumulatedFees) revert AmountExceedsAvailableFees();
 
+        accumulatedFees -= amount; // reduce accumulated fees immediately
+
         // calculate the protocol owned MAT balance
         uint256 contractBalance = matToken.balanceOf(address(this));
         uint256 totalReservedFunds = flashPool + totalPendingClaims;
@@ -464,7 +466,6 @@ contract LiquidStakingPool is
 
         // if there is enough available MAT, transfer immediately
         if (availableMAT >= amount) {
-            accumulatedFees -= amount;  // deduct for immediate transfer
             if (!matToken.transfer(feeVault, amount)) revert TransferFailed();
             emit FeesWithdrawn(feeVault, amount);
             return;
@@ -495,11 +496,7 @@ contract LiquidStakingPool is
         }
         uint256 amount = pendingFeeWithdrawal.amount;
         if (matToken.balanceOf(address(this)) < amount) revert InsufficientAmount();
-        // safe guard for over-withdrawal
-        if (amount > accumulatedFees) {
-            amount = accumulatedFees;
-        }
-        accumulatedFees -= amount;  // deduct for withdrawal
+      
         delete pendingFeeWithdrawal;
 
         if (!matToken.transfer(feeVault, amount)) revert TransferFailed();
