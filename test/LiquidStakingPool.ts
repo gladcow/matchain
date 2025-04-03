@@ -943,5 +943,95 @@ describe("LiquidStakingPool", function () {
 
             expect(await liquidStakingPool.feeVault()).to.equal(await newFeeVault.getAddress());
         });
+        it("Should protect flash pool and user funds when withdrawing fees", async function () {
+            const { liquidStakingPool, token, staker1, owner, feeVault } = await loadFixture(deployFixture);
+            // 1. add 50,000 MAT to flash pool
+            const flashPoolAmount = ethers.parseEther("50000");
+            await token.transfer(owner.address, flashPoolAmount);
+            await token.connect(owner).approve(liquidStakingPool, flashPoolAmount);
+            await liquidStakingPool.connect(owner).addToFlashPool(flashPoolAmount);
+            const initialFlashPool = await liquidStakingPool.flashPool();
+            expect(initialFlashPool).to.equal(flashPoolAmount);
+
+            // 2. user stake tokens and generate rewards 
+            const stakeAmount = ethers.parseEther("1000000");
+            await token.connect(staker1).approve(liquidStakingPool, stakeAmount);
+            await liquidStakingPool.connect(staker1).stake(stakeAmount);
+            await mine(2000);
+            await token.rewardDistribution();
+
+            await liquidStakingPool.exchangeRate();
+            const accumulatedFees = await liquidStakingPool.accumulatedFees();
+            expect(accumulatedFees).to.be.gt(0);
+            // console.log("Accumulated fees:", ethers.formatEther(accumulatedFees));
+
+            // 3. make unstake request - this won't immediately transfer tokens to LSP
+            // but will eventually result in funds that need to be protected
+            const userStMATBalance = await liquidStakingPool.balanceOf(staker1.address);
+            const unstakeAmount = userStMATBalance / BigInt(2); // Unstake half the tokens
+            await liquidStakingPool.connect(staker1).requestUnstake(unstakeAmount);
+            const vaultBalanceBefore = await token.balanceOf(feeVault);
+
+            // 4. attempt to withdraw all fees
+            // this should not touch flash pool balance or user funds so it should initiate an unbonding
+            await liquidStakingPool.connect(owner).withdrawAccumulatedFees(accumulatedFees);
+            const flashPoolAfter = await liquidStakingPool.flashPool();
+            expect(flashPoolAfter).to.equal(initialFlashPool);
+
+            const vaultBalanceAfter = await token.balanceOf(feeVault);
+            const amountWithdrawn = vaultBalanceAfter - vaultBalanceBefore;
+            // console.log("Amount withdrawn to vault:", ethers.formatEther(amountWithdrawn));
+
+            // 5. check if the flash pool amount is preserved
+            const contractBalance = await token.balanceOf(liquidStakingPool);
+            if (amountWithdrawn > 0) {
+                // should still have at least the flash pool amount
+                expect(contractBalance).to.be.gte(flashPoolAfter);
+                // should be limited by what's available after reserving flash pool
+                expect(amountWithdrawn).to.be.lte(accumulatedFees);
+            }
+            const pendingWithdrawal = await liquidStakingPool.pendingFeeWithdrawal();
+            if (pendingWithdrawal.amount > 0) {
+                // console.log("Pending withdrawal amount:", ethers.formatEther(pendingWithdrawal.amount));
+                expect(pendingWithdrawal.amount + amountWithdrawn).to.equal(accumulatedFees);
+            } else if (amountWithdrawn > 0) {
+                expect(amountWithdrawn).to.equal(accumulatedFees);
+            }
+
+            // 6. check flash unstaking still works after fee withdrawal attempt
+            const matBalanceBefore = await token.balanceOf(staker1.address);
+            const remainingStMAT = await liquidStakingPool.balanceOf(staker1.address);
+            if (remainingStMAT > 0 && flashPoolAfter > 0) {
+                const smallUnstakeAmount = remainingStMAT / BigInt(10); // just unstake a small amount to test
+                await liquidStakingPool.connect(staker1).flashUnstake(smallUnstakeAmount);
+                const matBalanceAfter = await token.balanceOf(staker1.address);
+                // verify flash unstake worked correctly
+                expect(matBalanceAfter).to.be.gt(matBalanceBefore);
+                // verify flash pool decreased by the expected amount
+                const flashPoolFinal = await liquidStakingPool.flashPool();
+                const flashFee = await liquidStakingPool.flashUnstakeFee();
+                const expectedFlashPoolDecrease = smallUnstakeAmount * (BigInt(10000) - flashFee) / BigInt(10000);
+                const actualDecrease = flashPoolAfter - flashPoolFinal;
+                const percentageDiff = Math.abs(Number(actualDecrease - expectedFlashPoolDecrease) / Number(expectedFlashPoolDecrease));
+                // console.log("Flash pool decrease:", ethers.formatEther(actualDecrease));
+                // console.log("Expected decrease:", ethers.formatEther(expectedFlashPoolDecrease));
+                // console.log("Percentage difference:", percentageDiff * 100, "%");
+                expect(percentageDiff).to.be.lt(0.001); // Less than 0.1% difference
+            }
+
+            // 7. check regular unstaking works after unbonding period
+            await mine(605000);
+            const balanceBeforeClaim = await token.balanceOf(staker1.address);
+            const flashPoolBeforeClaim = await liquidStakingPool.flashPool();
+            await liquidStakingPool.connect(staker1).claimUnstake();
+            const balanceAfterClaim = await token.balanceOf(staker1.address);
+            expect(balanceAfterClaim).to.be.gt(balanceBeforeClaim);
+            // console.log("Unstaked tokens claimed:", ethers.formatEther(balanceAfterClaim - balanceBeforeClaim));
+            // verify flash pool remained untouched during the regular unstake claim
+            const flashPoolAfterClaim = await liquidStakingPool.flashPool();
+            expect(flashPoolAfterClaim).to.equal(flashPoolBeforeClaim);
+            // console.log("Flash pool before claim:", ethers.formatEther(flashPoolBeforeClaim));
+            // console.log("Flash pool after claim:", ethers.formatEther(flashPoolAfterClaim));
+        });
     });
 });

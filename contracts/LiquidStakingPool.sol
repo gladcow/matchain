@@ -27,6 +27,7 @@ contract LiquidStakingPool is
     uint256 public lastRecordedStake;
 
     // Structure to track pending unstake requests
+    uint256 public totalPendingClaims;
     struct UnstakeRequest {
         uint256 stMATAmount; // Amount of stMAT being unstaked
         uint256 matAtRequest; // Calculated MAT amount at request time
@@ -223,6 +224,7 @@ contract LiquidStakingPool is
         if (stMATAmount == 0) revert InsufficientAmount();
         if (stMATAmount > balanceOf(msg.sender)) revert InsufficientAmount();
         uint256 matAmount = (stMATAmount * exchangeRate()) / 1e18;
+        totalPendingClaims += matAmount;
         unstakeRequests[msg.sender].push(
             UnstakeRequest({
                 stMATAmount: stMATAmount,
@@ -287,6 +289,7 @@ contract LiquidStakingPool is
         }
         if (!matToken.transfer(msg.sender, totalMATToTransfer))
             revert TransferFailed();
+        totalPendingClaims -= totalMATToTransfer;
         emit Unstaked(msg.sender, totalMATToTransfer, totalMATToTransfer);
     }
 
@@ -449,8 +452,13 @@ contract LiquidStakingPool is
         if (amount == 0) revert InsufficientAmount();
         if (amount > accumulatedFees) revert AmountExceedsAvailableFees();
 
+        // calculate the protocol owned MAT balance
+        uint256 contractBalance = matToken.balanceOf(address(this));
+        uint256 totalReservedFunds = flashPool + totalPendingClaims;
+        uint256 availableMAT = contractBalance > totalReservedFunds ? 
+                            contractBalance - totalReservedFunds : 0;
+
         // if there is enough available MAT, transfer immediately
-        uint256 availableMAT = matToken.balanceOf(address(this));
         if (availableMAT >= amount) {
             accumulatedFees -= amount;  // deduct for immediate transfer
             if (!matToken.transfer(feeVault, amount)) revert TransferFailed();
