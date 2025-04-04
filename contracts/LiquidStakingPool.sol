@@ -95,6 +95,7 @@ contract LiquidStakingPool is
     error InvalidPool();
     error InvalidAddress();
     error NoMigrationPending();
+    error MigrationInProgress();
     error StakingPaused();
     error FeeExceedsMaximum();
     error NoFeesToWithdraw();
@@ -393,6 +394,7 @@ contract LiquidStakingPool is
      * @param newPool Address of the new staking pool
      */
     function changeStakingPool(address newPool) external onlyOwner {
+        if (pendingMigration.amount > 0) revert MigrationInProgress();
         if (newPool == address(0)) revert InvalidPool();
         exchangeRate();
         address oldPool = address(stakingPool);

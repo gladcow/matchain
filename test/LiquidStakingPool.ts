@@ -564,6 +564,22 @@ describe("LiquidStakingPool", function () {
             const migration = await liquidStakingPool.pendingMigration();
             expect(migration.amount).to.equal(0);
         });
+        it("Should prevent starting a new migration during ongoing migration", async function () {
+            const { liquidStakingPool, token, stakingPool1, stakingPool2, poolOwner2, staker1, owner } = await loadFixture(deployFixture);            
+            const stakeAmount = ethers.parseEther("1000000");
+            await token.connect(staker1).approve(liquidStakingPool, stakeAmount);
+            await liquidStakingPool.connect(staker1).stake(stakeAmount);            
+            await liquidStakingPool.connect(owner).changeStakingPool(await stakingPool2.getAddress());
+            await expect(
+              liquidStakingPool.connect(owner).changeStakingPool(await stakingPool1.getAddress())
+            ).to.be.revertedWithCustomError(liquidStakingPool, "MigrationInProgress");
+            await mine(605000);
+            await liquidStakingPool.connect(owner).completeMigration();
+
+            await expect(
+              liquidStakingPool.connect(owner).changeStakingPool(await stakingPool1.getAddress())
+            ).to.not.be.reverted;
+        });
     });
 
     describe("Fee Mechanisms", function () {
