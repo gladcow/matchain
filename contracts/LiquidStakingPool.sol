@@ -483,6 +483,7 @@ contract LiquidStakingPool is
      * @notice Completes a pending fee withdrawal after unbonding period
      */
     function completeFeeWithdrawal() external onlyOwner {
+        exchangeRate();
         if (pendingFeeWithdrawal.amount == 0) revert NoPendingWithdrawal();
         if (
             block.number <
