@@ -28,6 +28,10 @@ contract FeeDistributionVault is
     // Sum of all weights to calculate proportions
     uint256 public totalWeight;
 
+    // Duplicate address check
+    uint256 private _currentGeneration;
+    mapping(address => uint256) private _addressGeneration;
+
     // Events
     event BeneficiariesUpdated(
         uint256 totalBeneficiaries,
@@ -45,6 +49,7 @@ contract FeeDistributionVault is
     error TransferFailed();
     error IndexOutOfBounds();
     error TotalWeightIsZero();
+    error DuplicateAddress();
 
     uint256[25] private __gap;
 
@@ -68,14 +73,20 @@ contract FeeDistributionVault is
     ) external onlyOwner {
         if (addresses.length != weights.length) revert ArrayLengthMismatch();
         if (addresses.length == 0) revert EmptyBeneficiaries();
-        
+
         // clear existing array
         delete beneficiaries;
         uint256 newTotalWeight = 0;
-        
+                
+        _currentGeneration++;
+
         for (uint256 i = 0; i < addresses.length; i++) {
-            if (addresses[i] == address(0)) revert InvalidAddress();
+            address addr = addresses[i];
+            if (addr == address(0)) revert InvalidAddress();
             if (weights[i] == 0) revert ZeroWeight();
+            if (_addressGeneration[addr] == _currentGeneration) revert DuplicateAddress();
+            
+            _addressGeneration[addr] = _currentGeneration;
             beneficiaries.push(Beneficiary(addresses[i], weights[i]));
             newTotalWeight += weights[i];
         }
