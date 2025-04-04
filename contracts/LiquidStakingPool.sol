@@ -146,12 +146,8 @@ contract LiquidStakingPool is
     function exchangeRate() public returns (uint256) {
         if (totalSupply() == 0) return 1e18; // Initial 1:1 ratio
         uint256 currentMATBalance = stakingPool.currentStake(address(this));
-        // first deposit case
-        if (lastRecordedStake == 0 && currentMATBalance > 0) {
-            lastRecordedStake = currentMATBalance;
-        }
         // rewards case
-        else if (currentMATBalance > lastRecordedStake) {
+        if (currentMATBalance > lastRecordedStake) {
             uint256 newRewards = currentMATBalance - lastRecordedStake;
             uint256 feeAmount = (newRewards * lspFee) / 10000;
             accumulatedFees += feeAmount;
