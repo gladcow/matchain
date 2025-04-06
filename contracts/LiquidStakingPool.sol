@@ -33,6 +33,8 @@ contract LiquidStakingPool is
         uint256 matAtRequest; // Calculated MAT amount at request time
         uint256 requestBlock; // Block number when request was made
     }
+    // maximum unstake simultaneous requests for user
+    uint256 public constant MAX_UNSTAKE_REQUESTS = 100;
 
     // Mapping from address to their unstake requests
     mapping(address => UnstakeRequest[]) public unstakeRequests;
@@ -104,6 +106,7 @@ contract LiquidStakingPool is
     error AmountExceedsAvailableFees();
     error InsufficientFlashPool();
     error UnsufficientUnstaked();
+    error TooManyUnstakes();
 
     /**
      * @notice Initializes the liquid staking pool contract
@@ -219,6 +222,7 @@ contract LiquidStakingPool is
     function requestUnstake(uint256 stMATAmount) external {
         if (stMATAmount == 0) revert InsufficientAmount();
         if (stMATAmount > balanceOf(msg.sender)) revert InsufficientAmount();
+        if (unstakeRequests[msg.sender].length >= MAX_UNSTAKE_REQUESTS) revert TooManyUnstakes();
         uint256 matAmount = (stMATAmount * exchangeRate()) / 1e18;
         totalPendingClaims += matAmount;
         unstakeRequests[msg.sender].push(
@@ -293,6 +297,7 @@ contract LiquidStakingPool is
         if (stMATAmount == 0) revert InsufficientAmount();
         if (stMATAmount > balanceOf(msg.sender)) revert InsufficientAmount();
         uint256 matAmount = (stMATAmount * exchangeRate()) / 1e18;
+        if (unstakeRequests[address(this)].length >= MAX_UNSTAKE_REQUESTS) revert TooManyUnstakes();
         unstakeRequests[address(this)].push(
             UnstakeRequest({
                 stMATAmount: stMATAmount,
