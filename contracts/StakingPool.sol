@@ -18,6 +18,7 @@ contract StakingPool is Initializable, OwnableUpgradeable {
 
     uint256 public constant BLOCK_TIME = 1; // 1 second per block for Match Chain
     uint256 public constant BLOCKS_PER_DAY = 86400 / BLOCK_TIME;
+    uint256 private constant UNSTAKE_AGGREGATION_BASE = 600; // all unstakes inside this amount of blocks is aggregated in one unstake
 
     uint256 private constant RATIO_PRECISION = 10**16;
 
@@ -35,12 +36,12 @@ contract StakingPool is Initializable, OwnableUpgradeable {
     // Total staked amount nominated in shares
     uint256 private totalStakedAmount;
     // Pending unstake info
-    struct Unstake {
-        uint256 amount; // nominated in real current amount
-        uint256 block; // block when unstake was requested (used to process unbonding period)
+    struct UnstakeRecords {
+        mapping(uint256 => uint256) amounts; // block to amount map, nominated in real current amount
+        uint256[] blocks;
     }
     // Holds current unstakes
-    mapping(address => Unstake[]) private unstakes;
+    mapping(address => UnstakeRecords) private unstakes;
 
     // Pool owner stake, nominated in shares
     uint256 private selfStake;
@@ -177,18 +178,39 @@ contract StakingPool is Initializable, OwnableUpgradeable {
                 stakers--;
             }
         }
-        unstakes[msg.sender].push(Unstake(amount, block.number));
+        // if this condition is broken, user always have something to claim
+        require(unstakes[msg.sender].blocks.length < UNBONDING_PERIOD / UNSTAKE_AGGREGATION_BASE,
+            "Too many unstakes, claim before unstake");
+        // nearest block number multiple to UNSTAKE_AGGREGATION_BASE before the (block.number + UNBONDING_PERIOD)
+        uint256 blockToClaim =
+            ((block.number + UNBONDING_PERIOD + UNSTAKE_AGGREGATION_BASE) / UNSTAKE_AGGREGATION_BASE - 1) * UNSTAKE_AGGREGATION_BASE;
+        // if the first condition is true, the second condition will be not evaluated
+        if ((unstakes[msg.sender].blocks.length == 0) ||
+            (unstakes[msg.sender].blocks[unstakes[msg.sender].blocks.length - 1] < blockToClaim)){
+            unstakes[msg.sender].blocks.push(blockToClaim);
+        }
+        unstakes[msg.sender].amounts[blockToClaim] += amount;
         totalStakedAmount -= amount * RATIO_PRECISION / ratio;
         emit Unstaked(msg.sender, amount);
     }
 
     /**
      * @dev current user unstakes
+     * Use struct Unstake with amount and block when unstake was requested to preserve ABI compatibility
      */
+    struct Unstake {
+        uint256 amount;
+        uint256 block;
+    }
     function pendingUnstakes(
         address staker
     ) public view returns (Unstake[] memory) {
-        return unstakes[staker];
+        Unstake[] memory res = new Unstake[](unstakes[staker].blocks.length);
+        for(uint i = 0; i < unstakes[staker].blocks.length; i++) {
+            res[i].block = unstakes[staker].blocks[i] - UNBONDING_PERIOD;
+            res[i].amount = unstakes[staker].amounts[unstakes[staker].blocks[i]];
+        }
+        return res;
     }
 
     /**
@@ -197,19 +219,21 @@ contract StakingPool is Initializable, OwnableUpgradeable {
     function claimUnstakes() public {
         uint256 claimableAmount;
         uint newLength;
-        for (uint i = 0; i < unstakes[msg.sender].length; i++) {
-            if (
-                block.number - unstakes[msg.sender][i].block > UNBONDING_PERIOD
-            ) {
+        // this array is always limited by UNBONDING_PERIOD / UNSTAKE_AGGREGATION_BASE ( = 1008),
+        // it is ok to enumerate it
+        for (uint i = 0; i < unstakes[msg.sender].blocks.length; i++) {
+            if (unstakes[msg.sender].blocks[i] < block.number) {
                 claimableAmount +=
-                    unstakes[msg.sender][i].amount;
+                    unstakes[msg.sender].amounts[unstakes[msg.sender].blocks[i]];
+                delete unstakes[msg.sender].amounts[unstakes[msg.sender].blocks[i]];
             } else {
-                unstakes[msg.sender][newLength] = unstakes[msg.sender][i];
+                if (newLength != i)
+                    unstakes[msg.sender].blocks[newLength] = unstakes[msg.sender].blocks[i];
                 newLength++;
             }
         }
-        while (unstakes[msg.sender].length > newLength) {
-            unstakes[msg.sender].pop();
+        while (unstakes[msg.sender].blocks.length > newLength) {
+            unstakes[msg.sender].blocks.pop();
         }
         require(claimableAmount > 0, "no claimable funds");
         token.transfer(msg.sender, claimableAmount);
