@@ -281,11 +281,8 @@ contract LiquidStakingPool is
 
         if (totalMATToTransfer == 0) revert UnbondingNotComplete();
 
-        uint256 initialBalance = matToken.balanceOf(address(this));
         if (hasClaimableUnstakes(address(this))) {
             stakingPool.claimUnstakes();
-            uint256 newBalance = matToken.balanceOf(address(this));
-            if(newBalance < initialBalance + totalMATToTransfer) revert UnsufficientUnstaked();
         }
         if (!matToken.transfer(msg.sender, totalMATToTransfer))
             revert TransferFailed();
@@ -357,11 +354,8 @@ contract LiquidStakingPool is
 
         if (totalMATToTransfer == 0) revert UnbondingNotComplete();
 
-        uint256 initialBalance = matToken.balanceOf(address(this));
         if (hasClaimableUnstakes(address(this))) {
             stakingPool.claimUnstakes();
-            uint256 newBalance = matToken.balanceOf(address(this));
-            if(newBalance < initialBalance + totalMATToTransfer) revert UnsufficientUnstaked();
         }
         flashPool += totalMATToTransfer;
         emit Unstaked(address(this), totalMATToTransfer, totalMATToTransfer);
