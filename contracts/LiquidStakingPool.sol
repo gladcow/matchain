@@ -109,6 +109,7 @@ contract LiquidStakingPool is
     error InsufficientFlashPool();
     error UnsufficientUnstaked();
     error TooManyUnstakes();
+    error NoUnstakesDuringMigration();
 
     /**
      * @notice Initializes the liquid staking pool contract
@@ -225,6 +226,7 @@ contract LiquidStakingPool is
         if (stMATAmount == 0) revert InsufficientAmount();
         if (stMATAmount > balanceOf(msg.sender)) revert InsufficientAmount();
         if (unstakeRequests[msg.sender].length >= MAX_UNSTAKE_REQUESTS) revert TooManyUnstakes();
+        if (pendingMigration.newPool != address(0)) revert NoUnstakesDuringMigration();
         uint256 matAmount = (stMATAmount * exchangeRate()) / 1e18;
         totalPendingClaims += matAmount;
         unstakeRequests[msg.sender].push(
@@ -282,9 +284,7 @@ contract LiquidStakingPool is
 
         if (totalMATToTransfer == 0) revert UnbondingNotComplete();
 
-        if (hasClaimableUnstakes(address(this))) {
-            stakingPool.claimUnstakes();
-        }
+        stakingPool.safeClaimUnstakes();
         if (!matToken.transfer(msg.sender, totalMATToTransfer))
             revert TransferFailed();
         totalPendingClaims -= totalMATToTransfer;
@@ -294,6 +294,7 @@ contract LiquidStakingPool is
     function flashUnstake(uint256 stMATAmount) external {
         if (stMATAmount == 0) revert InsufficientAmount();
         if (stMATAmount > balanceOf(msg.sender)) revert InsufficientAmount();
+        if (pendingMigration.newPool != address(0)) revert NoUnstakesDuringMigration();
         uint256 matAmount = (stMATAmount * exchangeRate()) / 1e18;
         if (unstakeRequests[address(this)].length >= MAX_UNSTAKE_REQUESTS) revert TooManyUnstakes();
         uint256 blockForUnstake = ((block.number + FLASH_UNSTAKE_AGGREGATION_BASE - 1) / FLASH_UNSTAKE_AGGREGATION_BASE) * FLASH_UNSTAKE_AGGREGATION_BASE;
@@ -359,9 +360,7 @@ contract LiquidStakingPool is
 
         if (totalMATToTransfer == 0) revert UnbondingNotComplete();
 
-        if (hasClaimableUnstakes(address(this))) {
-            stakingPool.claimUnstakes();
-        }
+        stakingPool.safeClaimUnstakes();
         flashPool += totalMATToTransfer;
         emit Unstaked(address(this), totalMATToTransfer, totalMATToTransfer);
     }
@@ -422,9 +421,7 @@ contract LiquidStakingPool is
             pendingMigration.unstakeBlock + stakingPool.UNBONDING_PERIOD()
         ) revert UnbondingNotComplete();
 
-        if (hasClaimableUnstakes(address(this))) {
-            stakingPool.claimUnstakes();
-        }
+        stakingPool.safeClaimUnstakes();
         matToken.approve(address(stakingPool), 0);
 
         // transfer tokens to new pool
@@ -496,9 +493,7 @@ contract LiquidStakingPool is
             pendingFeeWithdrawal.unstakeBlock + stakingPool.UNBONDING_PERIOD()
         ) revert UnbondingNotComplete();
 
-        if (hasClaimableUnstakes(address(this))) {
-            stakingPool.claimUnstakes();
-        }
+        stakingPool.safeClaimUnstakes();
         uint256 amount = pendingFeeWithdrawal.amount;
         if (matToken.balanceOf(address(this)) < amount) revert InsufficientAmount();
       
@@ -539,28 +534,5 @@ contract LiquidStakingPool is
         address account
     ) public view returns (UnstakeRequest[] memory) {
         return unstakeRequests[account];
-    }
-
-    /**
-     * @dev Determines if an address has any unstake requests that have completed the unbonding period
-     * and are ready to be claimed from the Staking Pool contract.
-     * 1. Retrieving all pending unstake requests for the given address
-     * 2. Checking each request to see if enough blocks have passed since the unstake was initiated
-     * 3. Returns true as soon as it finds a single claimable unstake
-     * By checking this before calling stakingPool.claimUnstakes(), we can avoid reverting
-     * transactions and save gas when no unstakes are ready to claim.
-     *
-     * @param staker The address to check for claimable unstakes
-     */
-    function hasClaimableUnstakes(address staker) internal view returns (bool) {
-        StakingPool.Unstake[] memory userUnstakes = stakingPool.pendingUnstakes(
-            staker
-        );
-        for (uint i = 0; i < userUnstakes.length; i++) {
-            if (block.number - userUnstakes[i].block > UNBONDING_PERIOD) {
-                return true;
-            }
-        }
-        return false;
     }
 }

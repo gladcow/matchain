@@ -241,6 +241,34 @@ contract StakingPool is Initializable, OwnableUpgradeable {
     }
 
     /**
+     * @dev claims available unstakes without reverts
+     */
+    function safeClaimUnstakes() public {
+        uint256 claimableAmount;
+        uint newLength;
+        // this array is always limited by UNBONDING_PERIOD / UNSTAKE_AGGREGATION_BASE ( = 1008),
+        // it is ok to enumerate it
+        for (uint i = 0; i < unstakes[msg.sender].blocks.length; i++) {
+            if (unstakes[msg.sender].blocks[i] < block.number) {
+                claimableAmount +=
+                                        unstakes[msg.sender].amounts[unstakes[msg.sender].blocks[i]];
+                delete unstakes[msg.sender].amounts[unstakes[msg.sender].blocks[i]];
+            } else {
+                if (newLength != i)
+                    unstakes[msg.sender].blocks[newLength] = unstakes[msg.sender].blocks[i];
+                newLength++;
+            }
+        }
+        while (unstakes[msg.sender].blocks.length > newLength) {
+            unstakes[msg.sender].blocks.pop();
+        }
+        if (claimableAmount > 0) {
+            token.transfer(msg.sender, claimableAmount);
+            emit Claimed(msg.sender, claimableAmount);
+        }
+    }
+
+    /**
      * @dev get selfstake available for unstake
      */
     function getAvailableSelfStake() public view returns (uint256) {
