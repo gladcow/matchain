@@ -375,6 +375,7 @@ contract LiquidStakingPool is
     }
 
     function setFlashUnstakeFee(uint256 fee) external onlyOwner {
+        if (fee >= 10000) revert FeeExceedsMaximum();
         uint256 oldFee = flashUnstakeFee;
         flashUnstakeFee = fee;
         emit FlashUnstakeFeeChanged(oldFee, flashUnstakeFee);
