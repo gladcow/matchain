@@ -34,7 +34,9 @@ contract LiquidStakingPool is
         uint256 requestBlock; // Block number when request was made
     }
     // maximum unstake simultaneous requests for user
-    uint256 public constant MAX_UNSTAKE_REQUESTS = 100;
+    uint256 public constant MAX_UNSTAKE_REQUESTS = 1008;
+    //
+    uint256 public constant FLASH_UNSTAKE_AGGREGATION_BASE = 600;
 
     // Mapping from address to their unstake requests
     mapping(address => UnstakeRequest[]) public unstakeRequests;
@@ -295,13 +297,20 @@ contract LiquidStakingPool is
         if (stMATAmount > balanceOf(msg.sender)) revert InsufficientAmount();
         uint256 matAmount = (stMATAmount * exchangeRate()) / 1e18;
         if (unstakeRequests[address(this)].length >= MAX_UNSTAKE_REQUESTS) revert TooManyUnstakes();
-        unstakeRequests[address(this)].push(
-            UnstakeRequest({
-                stMATAmount: stMATAmount,
-                matAtRequest: matAmount,
-                requestBlock: block.number
-            })
-        );
+        uint256 blockForUnstake = ((block.number + FLASH_UNSTAKE_AGGREGATION_BASE - 1) / FLASH_UNSTAKE_AGGREGATION_BASE) * FLASH_UNSTAKE_AGGREGATION_BASE;
+        if (unstakeRequests[address(this)].length > 0 &&
+            unstakeRequests[address(this)][unstakeRequests[address(this)].length - 1].requestBlock == blockForUnstake) {
+            unstakeRequests[address(this)][unstakeRequests[address(this)].length - 1].stMATAmount += stMATAmount;
+            unstakeRequests[address(this)][unstakeRequests[address(this)].length - 1].matAtRequest += matAmount;
+        } else {
+            unstakeRequests[address(this)].push(
+                UnstakeRequest({
+                    stMATAmount: stMATAmount,
+                    matAtRequest: matAmount,
+                    requestBlock: blockForUnstake
+                })
+            );
+        }
         _burn(msg.sender, stMATAmount);
 
         // initiates the unbonding in staking pool
@@ -333,12 +342,10 @@ contract LiquidStakingPool is
             UnstakeRequest memory request = requests[i];
             uint256 blocksSinceRequest = block.number - request.requestBlock;
 
-            // check if both unbonding periods are satisfied
-            bool lspUnbondingComplete = blocksSinceRequest >= UNBONDING_PERIOD;
             bool poolUnbondingComplete = blocksSinceRequest >=
                         poolUnbondingPeriod;
 
-            if (lspUnbondingComplete && poolUnbondingComplete) {
+            if (poolUnbondingComplete) {
                 totalMATToTransfer += request.matAtRequest;
             } else {
                 if (i != newLength) {
