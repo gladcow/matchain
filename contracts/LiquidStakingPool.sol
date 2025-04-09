@@ -425,6 +425,7 @@ contract LiquidStakingPool is
         if (hasClaimableUnstakes(address(this))) {
             stakingPool.claimUnstakes();
         }
+        matToken.approve(address(stakingPool), 0);
 
         // transfer tokens to new pool
         StakingPool newStakingPool = StakingPool(pendingMigration.newPool);
