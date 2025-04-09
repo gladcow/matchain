@@ -263,9 +263,8 @@ contract LiquidStakingPool is
             uint256 blocksSinceRequest = block.number - request.requestBlock;
 
             // check if both unbonding periods are satisfied
-            bool lspUnbondingComplete = blocksSinceRequest >= UNBONDING_PERIOD;
-            bool poolUnbondingComplete = blocksSinceRequest >=
-                poolUnbondingPeriod;
+            bool lspUnbondingComplete = (blocksSinceRequest >= UNBONDING_PERIOD);
+            bool poolUnbondingComplete = (blocksSinceRequest > poolUnbondingPeriod);
 
             if (lspUnbondingComplete && poolUnbondingComplete) {
                 totalMATToTransfer += request.matAtRequest;
@@ -342,8 +341,7 @@ contract LiquidStakingPool is
             UnstakeRequest memory request = requests[i];
             uint256 blocksSinceRequest = block.number - request.requestBlock;
 
-            bool poolUnbondingComplete = blocksSinceRequest >=
-                        poolUnbondingPeriod;
+            bool poolUnbondingComplete = (blocksSinceRequest > poolUnbondingPeriod);
 
             if (poolUnbondingComplete) {
                 totalMATToTransfer += request.matAtRequest;
@@ -419,7 +417,7 @@ contract LiquidStakingPool is
     function completeMigration() external onlyOwner {
         if (pendingMigration.amount == 0) revert NoMigrationPending();
         if (
-            block.number <
+            block.number <=
             pendingMigration.unstakeBlock + stakingPool.UNBONDING_PERIOD()
         ) revert UnbondingNotComplete();
 
@@ -492,7 +490,7 @@ contract LiquidStakingPool is
         exchangeRate();
         if (pendingFeeWithdrawal.amount == 0) revert NoPendingWithdrawal();
         if (
-            block.number <
+            block.number <=
             pendingFeeWithdrawal.unstakeBlock + stakingPool.UNBONDING_PERIOD()
         ) revert UnbondingNotComplete();
 
