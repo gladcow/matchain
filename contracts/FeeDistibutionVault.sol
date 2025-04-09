@@ -53,6 +53,11 @@ contract FeeDistributionVault is
 
     uint256[25] private __gap;
 
+    /// @custom:oz-upgrades-unsafe-allow constructor
+    constructor() {
+        _disableInitializers();
+    }
+
     function initialize(address initialOwner, address _matToken) external initializer {
         if (initialOwner == address(0) || _matToken == address(0)) revert InvalidAddress();
 

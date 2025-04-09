@@ -111,6 +111,11 @@ contract LiquidStakingPool is
     error TooManyUnstakes();
     error NoUnstakesDuringMigration();
 
+    /// @custom:oz-upgrades-unsafe-allow constructor
+    constructor() {
+        _disableInitializers();
+    }
+
     /**
      * @notice Initializes the liquid staking pool contract
      * @param _matToken Address of the MAT token contract
