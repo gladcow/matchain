@@ -270,7 +270,7 @@ contract LiquidStakingPool is
             uint256 blocksSinceRequest = block.number - request.requestBlock;
 
             // check if both unbonding periods are satisfied
-            bool lspUnbondingComplete = (blocksSinceRequest >= UNBONDING_PERIOD);
+            bool lspUnbondingComplete = (blocksSinceRequest > UNBONDING_PERIOD);
             bool poolUnbondingComplete = (blocksSinceRequest > poolUnbondingPeriod);
 
             if (lspUnbondingComplete && poolUnbondingComplete) {
