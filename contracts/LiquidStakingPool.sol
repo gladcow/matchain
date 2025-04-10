@@ -26,8 +26,8 @@ contract LiquidStakingPool is
     uint256 public accumulatedFees;
     uint256 public lastRecordedStake;
 
-    // Structure to track pending unstake requests
     uint256 public totalPendingClaims;
+    // Structure to track pending unstake requests
     struct UnstakeRequest {
         uint256 stMATAmount; // Amount of stMAT being unstaked
         uint256 matAtRequest; // Calculated MAT amount at request time
@@ -390,7 +390,7 @@ contract LiquidStakingPool is
      * @param newPool Address of the new staking pool
      */
     function changeStakingPool(address newPool) external onlyOwner {
-        if (pendingMigration.amount > 0) revert MigrationInProgress();
+        if (pendingMigration.newPool != address(0)) revert MigrationInProgress();
         if (newPool == address(0)) revert InvalidPool();
         exchangeRate();
         address oldPool = address(stakingPool);
