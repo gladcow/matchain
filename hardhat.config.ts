@@ -43,7 +43,13 @@ const config: HardhatUserConfig = {
             chainId: 97,
             gasPrice: 20000000000,
             accounts: [process.env.DEPLOYER_PRIVATE_KEY],
-        }
+        },
+        chiado: {
+            url: "https://rpc.chiadochain.net",
+            gasPrice: 1000000000,
+            accounts: [process.env.DEPLOYER_PRIVATE_KEY],
+            chainId: 10200,
+        },
     },
     abiExporter: {
         path: './data/abi',
