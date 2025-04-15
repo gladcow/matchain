@@ -244,7 +244,7 @@ contract LiquidStakingPool is
         _burn(msg.sender, stMATAmount);
 
         // initiates the unbonding in staking pool
-        stakingPool.unstake(matAmount);
+        stakingPool.claimIfRequiredAndUnstake(matAmount);
         lastRecordedStake = stakingPool.currentStake(address(this));
 
         emit UnstakeRequested(msg.sender, stMATAmount, matAmount);
@@ -319,7 +319,7 @@ contract LiquidStakingPool is
         _burn(msg.sender, stMATAmount);
 
         // initiates the unbonding in staking pool
-        stakingPool.unstake(matAmount);
+        stakingPool.claimIfRequiredAndUnstake(matAmount);
         lastRecordedStake = stakingPool.currentStake(address(this));
 
         // apply flash unstake fee
@@ -405,7 +405,7 @@ contract LiquidStakingPool is
         address oldPool = address(stakingPool);
         uint256 currentStake = stakingPool.currentStake(address(this));
         if (currentStake > 0) {
-            stakingPool.unstake(currentStake);
+            stakingPool.claimIfRequiredAndUnstake(currentStake);
             pendingMigration = PendingMigration({
                 newPool: newPool,
                 amount: currentStake,
@@ -478,7 +478,7 @@ contract LiquidStakingPool is
         }
         // otherwise, initiate an unstake to get the needed MAT
         uint256 neededAmount = amount - availableMAT;
-        stakingPool.unstake(neededAmount);
+        stakingPool.claimIfRequiredAndUnstake(neededAmount);
         lastRecordedStake = stakingPool.currentStake(address(this));
         pendingFeeWithdrawal = PendingFeeWithdrawal({
             amount: amount,

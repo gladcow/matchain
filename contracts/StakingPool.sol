@@ -194,6 +194,12 @@ contract StakingPool is Initializable, OwnableUpgradeable {
         emit Unstaked(msg.sender, amount);
     }
 
+    function claimIfRequiredAndUnstake(uint256 amount) public {
+        if (unstakes[msg.sender].blocks.length > UNBONDING_PERIOD / UNSTAKE_AGGREGATION_BASE)
+            safeClaimUnstakes();
+        unstake(amount);
+    }
+
     /**
      * @dev current user unstakes
      * Use struct Unstake with amount and block when unstake was requested to preserve ABI compatibility
