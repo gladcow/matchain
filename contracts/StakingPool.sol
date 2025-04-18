@@ -195,7 +195,7 @@ contract StakingPool is Initializable, OwnableUpgradeable {
     }
 
     function claimIfRequiredAndUnstake(uint256 amount) public {
-        if (unstakes[msg.sender].blocks.length > UNBONDING_PERIOD / UNSTAKE_AGGREGATION_BASE)
+        if (unstakes[msg.sender].blocks.length >= UNBONDING_PERIOD / UNSTAKE_AGGREGATION_BASE)
             safeClaimUnstakes();
         unstake(amount);
     }
