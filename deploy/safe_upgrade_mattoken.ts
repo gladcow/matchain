@@ -1,17 +1,57 @@
+import {network} from "hardhat";
+
 const { ethers, upgrades } = require("hardhat");
-import {MATToken, StakingPoolFactory, PoolOwnership, StakingPool} from "../typechain-types";
+import Safe from '@safe-global/protocol-kit'
+import SafeApiKit from '@safe-global/api-kit';
+import { MetaTransactionData, OperationType } from '@safe-global/safe-core-sdk-types'
+import {ERC20Upgradeable, IERC20, MATToken, Proxy, SafeERC20} from "../typechain-types";
+
 
 const MATTOKEN_ADDRESS = process.env.MATTOKEN_ADDRESS;
 
 async function updateMATToken() {
     console.log("MATTOKEN_ADDRESS", MATTOKEN_ADDRESS);
     const MATTokenFactory = await ethers.getContractFactory("MATToken");
-    const instance = await MATTokenFactory.attach(MATTOKEN_ADDRESS) as MATToken;
-    console.log("PoolFactory address", await instance.poolFactory());
     await upgrades.validateUpgrade(MATTOKEN_ADDRESS, MATTokenFactory);
+    const implAddress = await upgrades.prepareUpgrade(MATTOKEN_ADDRESS, MATTokenFactory, {
+        kind: "transparent" // or "uups" depending on your proxy type
+    });
+    console.log("New implementation address is ", implAddress);
 
-    const token = await upgrades.upgradeProxy(MATTOKEN_ADDRESS, MATTokenFactory);
-    console.log("Token upgraded");
+    const adminAddress = await upgrades.erc1967.getAdminAddress(MATTOKEN_ADDRESS);
+    const upgradeIface = new ethers.Interface([
+        "function upgradeAndCall(address proxy, address newImplementation, bytes memory data)",
+    ]);
+    const upgradeData = upgradeIface.encodeFunctionData("upgradeAndCall",
+        [MATTOKEN_ADDRESS, implAddress, '0x']);
+    const safeTransactionData: MetaTransactionData = {
+        to: adminAddress!,
+        data: upgradeData,
+        value: "0",
+        operation: OperationType.Call
+    };
+    const protocolKit = await Safe.init({
+        provider: network.config.url,
+        signer: process.env.SAFE_PROPOSER_PRIVATE_KEY!,
+        safeAddress: process.env.SAFE_ADDRESS!
+    });
+
+    const safeTx = await protocolKit.createTransaction({ transactions: [safeTransactionData] });
+    const safeTxHash = await protocolKit.getTransactionHash(safeTx);
+    const proposerSignature = await protocolKit.signHash(safeTxHash);
+    const proposerAddress = await ethers.computeAddress(process.env.SAFE_PROPOSER_PRIVATE_KEY!);
+    const apiKit = new SafeApiKit({
+        chainId: BigInt(network.config.chainId!)
+        //txServiceUrl: "https://safe-transaction-chiado.safe.global"
+    });
+    await apiKit.proposeTransaction({
+        safeAddress: process.env.SAFE_ADDRESS!,
+        safeTransactionData: safeTx.data,
+        safeTxHash,
+        senderAddress: proposerAddress,
+        senderSignature: proposerSignature.data
+    });
+    console.log("Transaction batch was proposed. Go to your Safe wallet and confirm them.");
 }
 
 updateMATToken()
