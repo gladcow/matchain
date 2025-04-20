@@ -50,6 +50,11 @@ const config: HardhatUserConfig = {
             accounts: [process.env.DEPLOYER_PRIVATE_KEY],
             chainId: 10200,
         },
+        gnosis: {
+            url: "https://rpc.gnosischain.com",
+            accounts: [process.env.DEPLOYER_PRIVATE_KEY],
+            chainId: 100,
+        },
     },
     abiExporter: {
         path: './data/abi',
