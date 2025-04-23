@@ -11,7 +11,7 @@ describe("StakingPool", function () {
     // Constants for vesting and lockup periods
     const MIN_LOCK_PERIOD_DAYS = 730;    // 2 years
     const MIN_VESTING_PERIOD_DAYS = 1095; // 3 years
-    const BLOCKS_PER_DAY = 86400;  // 86400 / 1 for Matchain
+    const BLOCKS_PER_DAY = 2 * 86400;  // 86400 * 2 for Matchain
 
     async function deployFixture() {
         const [owner, poolOwner, delegator1, delegator2] = await hre.ethers.getSigners();
@@ -305,7 +305,7 @@ describe("StakingPool", function () {
             // Should not have received tokens yet
             expect(balanceBefore).to.equal(0);
 
-            await mine(24 * 60 * 60 * 8);
+            await mine(2 * 24 * 60 * 60 * 8);
 
             // Now claim should work
             await pool.connect(delegator1).claimUnstakes();
@@ -354,7 +354,7 @@ describe("StakingPool", function () {
             // Should not have received tokens yet
             expect(balanceBefore).to.equal(0);
 
-            await mine(24 * 60 * 60 * 8);
+            await mine(2 * 24 * 60 * 60 * 8);
 
             // Now claim should work
             await pool.connect(delegator1).claimUnstakes();
@@ -365,7 +365,7 @@ describe("StakingPool", function () {
     describe("Pool Owner Operations", function () {
         it("Should allow owner to change fee within limits", async function () {
             const { pool, poolOwner } = await loadFixture(deployFixture);
-            await mine(24 * 60 * 60 * 15);
+            await mine(2 * 24 * 60 * 60 * 15);
             await expect(pool.connect(poolOwner).setFee(1500))
                 .to.emit(pool, "FeeChanged")
                 .withArgs(1000, 1500);

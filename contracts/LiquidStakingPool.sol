@@ -17,7 +17,7 @@ contract LiquidStakingPool is
     address public feeVault;
 
     // Default duration for unbonding period
-    uint256 public constant UNBONDING_PERIOD = 7 * 24 * 60 * 60;
+    uint256 public constant UNBONDING_PERIOD = 2 * 7 * 24 * 60 * 60;
 
     // Fee variables
     uint256 public lspFee;

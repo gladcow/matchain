@@ -11,14 +11,14 @@ uint256 constant MIN_LOCK_PERIOD_DAYS = 730; // 2 years
 uint256 constant MIN_VESTING_PERIOD_DAYS = 1095; // 3 years
 
 contract StakingPool is Initializable, OwnableUpgradeable {
-    uint256 public constant UNBONDING_PERIOD = 7 * 24 * 60 * 60;
-    uint256 public constant FEE_LOCK_PERIOD = 14 * 24 * 60 * 60;
+    uint256 public constant UNBONDING_PERIOD = 2 * 7 * 24 * 60 * 60;
+    uint256 public constant FEE_LOCK_PERIOD = 2 * 14 * 24 * 60 * 60;
     uint256 public constant DEFAULT_POOL_FEE = 1000; // 10%
     uint256 public constant MAX_POOL_FEE = 2000; //20%
 
-    uint256 public constant BLOCK_TIME = 1; // 1 second per block for Match Chain
-    uint256 public constant BLOCKS_PER_DAY = 86400 / BLOCK_TIME;
     uint256 private constant UNSTAKE_AGGREGATION_BASE = 600; // all unstakes inside this amount of blocks is aggregated in one unstake
+    uint256 public constant BLOCKS_PER_SECOND = 2; // 1 second per block for Match Chain
+    uint256 public constant BLOCKS_PER_DAY = 86400 * BLOCKS_PER_SECOND;
 
     uint256 private constant RATIO_PRECISION = 10**16;
 
