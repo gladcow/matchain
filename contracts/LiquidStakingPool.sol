@@ -104,6 +104,7 @@ contract LiquidStakingPool is
     error FeeExceedsMaximum();
     error NoFeesToWithdraw();
     error NoPendingWithdrawal();
+    error HasPendingWithdrawal();
     error TransferFailed();
     error AmountExceedsAvailableFees();
     error InsufficientFlashPool();
@@ -457,7 +458,8 @@ contract LiquidStakingPool is
      */
     function withdrawAccumulatedFees(uint256 amount) external onlyOwner{
         // fetch latest fees via exchange rate calculation to ensure all rewards are accounted for
-        exchangeRate();        
+        exchangeRate();
+        if (pendingFeeWithdrawal.amount > 0) revert HasPendingWithdrawal();
         if (accumulatedFees == 0) revert NoFeesToWithdraw();
         if (amount == 0) revert InsufficientAmount();
         if (amount > accumulatedFees) revert AmountExceedsAvailableFees();
