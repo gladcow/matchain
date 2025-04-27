@@ -945,20 +945,6 @@ describe("LiquidStakingPool", function () {
             // Should collect new fees
             expect(newFees).to.be.gt(0);
         });
-        it("Should allow setting a new fee vault address", async function () {
-            const { liquidStakingPool, token, owner } = await loadFixture(deployFixture);
-
-            const FeeDistributionVaultFactory = await hre.ethers.getContractFactory("FeeDistributionVault");
-            const newFeeVault = (await upgrades.deployProxy(FeeDistributionVaultFactory, [owner.address, await token.getAddress()])) as FeeDistributionVault;
-
-            const oldFeeVaultAddress = await liquidStakingPool.feeVault();
-
-            await expect(liquidStakingPool.connect(owner).setFeeVault(await newFeeVault.getAddress()))
-                .to.emit(liquidStakingPool, "FeeVaultChanged")
-                .withArgs(oldFeeVaultAddress, await newFeeVault.getAddress());
-
-            expect(await liquidStakingPool.feeVault()).to.equal(await newFeeVault.getAddress());
-        });
         it("Should protect flash pool and user funds when withdrawing fees", async function () {
             const { liquidStakingPool, token, staker1, owner, feeVault } = await loadFixture(deployFixture);
             // 1. add 50,000 MAT to flash pool

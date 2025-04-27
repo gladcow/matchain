@@ -513,17 +513,6 @@ contract LiquidStakingPool is
         emit FeesWithdrawn(feeVault, amount);
     }
 
-     /**
-     * @notice Sets a new fee vault address
-     * @param _feeVault New fee vault address
-     */
-    function setFeeVault(address _feeVault) external onlyOwner {
-        if (_feeVault == address(0)) revert InvalidAddress();
-        address oldFeeVault = feeVault;
-        feeVault = _feeVault;
-        emit FeeVaultChanged(oldFeeVault, _feeVault);
-    }
-
     /**
      * @notice Sets the LSP fee percentage
      * @param newFee New fee percentage in basis points (100 = 1%)
