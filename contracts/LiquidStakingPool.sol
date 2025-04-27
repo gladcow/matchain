@@ -416,6 +416,7 @@ contract LiquidStakingPool is
             emit MigrationStarted(oldPool, newPool, currentStake);
         } else {
             stakingPool = StakingPool(newPool);
+            matToken.approve(oldPool, 0);
             matToken.approve(newPool, type(uint256).max);
             emit PoolChanged(oldPool, newPool);
         }
