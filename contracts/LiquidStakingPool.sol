@@ -401,6 +401,7 @@ contract LiquidStakingPool is
      */
     function changeStakingPool(address newPool) external onlyOwner {
         if (pendingMigration.newPool != address(0)) revert MigrationInProgress();
+        if (pendingFeeWithdrawal.amount > 0) revert HasPendingWithdrawal();
         if (newPool == address(0)) revert InvalidPool();
         exchangeRate();
         address oldPool = address(stakingPool);
@@ -460,6 +461,7 @@ contract LiquidStakingPool is
         // fetch latest fees via exchange rate calculation to ensure all rewards are accounted for
         exchangeRate();
         if (pendingFeeWithdrawal.amount > 0) revert HasPendingWithdrawal();
+        if (pendingMigration.amount > 0) revert MigrationInProgress();
         if (accumulatedFees == 0) revert NoFeesToWithdraw();
         if (amount == 0) revert InsufficientAmount();
         if (amount > accumulatedFees) revert AmountExceedsAvailableFees();
