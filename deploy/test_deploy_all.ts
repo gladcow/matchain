@@ -1,4 +1,4 @@
-import {MatchConfig, MATToken, StakingPoolFactory} from "../typechain-types";
+import {LiquidStakingPool, MatchConfig, MATToken, StakingPoolFactory} from "../typechain-types";
 
 const { ethers, upgrades } = require("hardhat");
 const { getContractAddress } = require('@ethersproject/address');
@@ -79,6 +79,7 @@ async function deployAll() {
     await config.connect(initialOwner).setPoolFactory(poolFactory.target);
 
     // mint 21 pool
+    let lspBasePool;
     for(let i = 0; i < 21; i++) {
         const poolOwner = ethers.Wallet.createRandom();
         console.log(i + 1, "pool owner", poolOwner.address);
@@ -93,7 +94,45 @@ async function deployAll() {
             "0x" + BigInt(txReceipt?.logs[5].data!).toString(16).padStart(40, '0')
         );
         console.log(i + 1,  "Pool Address:", poolAddress);
+        lspBasePool = poolAddress;
     }
+
+    // deploy FeeDistributionVault
+    const FeeDistributionVaultFactory = await ethers.getContractFactory("FeeDistributionVault");
+    const feeVault = await upgrades.deployProxy(
+        FeeDistributionVaultFactory,
+        [initialOwner.address, token.target],
+        { initialOwner: initialOwner.address }
+    );
+    await feeVault.waitForDeployment();
+    console.log("FeeDistributionVault deployed to:", feeVault.target);
+
+    // init vault woth only 1 beneficiary
+    const setBeneficiaryTx = await feeVault.connect(initialOwner).setBeneficiaries([initialOwner.address], [100]);
+    await setBeneficiaryTx.wait();
+
+    // deploy LiquidStakingPool contract
+    const LSPFactory = await ethers.getContractFactory("LiquidStakingPool");
+    const lsp = await upgrades.deployProxy(
+        LSPFactory,
+        [
+            token.target,
+            lspBasePool,
+            initialOwner.address,
+            feeVault.target
+        ],
+        {initialOwner: initialOwner.address}
+    ) as LiquidStakingPool;
+    await lsp.waitForDeployment();
+    console.log("LiquidStakingPool deployed to:", lsp.target);
+
+    // fill flash pool in LSP
+    const flashPoolAmount = ethers.parseEther("1000000");
+    const approveTx = await token.connect(initialOwner).approve(lsp.target, flashPoolAmount);
+    await approveTx.wait();
+    const fillTx = await lsp.connect(initialOwner).addToFlashPool(flashPoolAmount);
+    await fillTx.wait();
+
     console.log("owner balance after", await ethers.provider.getBalance(initialOwner.address));
 }
 
