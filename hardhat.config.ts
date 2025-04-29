@@ -43,7 +43,12 @@ const config: HardhatUserConfig = {
             chainId: 97,
             gasPrice: 20000000000,
             accounts: [process.env.DEPLOYER_PRIVATE_KEY],
-        }
+        },
+        gnosis: {
+            url: "https://rpc.gnosischain.com",
+            accounts: [process.env.DEPLOYER_PRIVATE_KEY],
+            chainId: 100,
+        },
     },
     abiExporter: {
         path: './data/abi',
