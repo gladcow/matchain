@@ -5,8 +5,14 @@ import SafeApiKit from "@safe-global/api-kit";
 
 const { ethers, upgrades } = require("hardhat");
 const POOLFACTORY_ADDRESS = process.env.POOLFACTORY_ADDRESS;
+const SAFE_ADDRESS = process.env.SAFE_ADDRESS;
+const SAFE_PROPOSER_PRIVATE_KEY = process.env.SAFE_PROPOSER_PRIVATE_KEY;
 
 async function updatePoolFactory(): Promise<void> {
+    if (!POOLFACTORY_ADDRESS) { throw new Error("POOLFACTORY_ADDRESS not set"); }
+    if (!SAFE_ADDRESS) { throw new Error("SAFE_ADDRESS not set"); }
+    if (!SAFE_PROPOSER_PRIVATE_KEY) { throw new Error("SAFE_PROPOSER_PRIVATE_KEY not set"); }
+
     console.log("POOLFACTORY_ADDRESS", POOLFACTORY_ADDRESS);
     const PoolFactory = await ethers.getContractFactory("StakingPoolFactory");
     await upgrades.validateUpgrade(POOLFACTORY_ADDRESS, PoolFactory);
@@ -29,21 +35,21 @@ async function updatePoolFactory(): Promise<void> {
     };
     const protocolKit = await Safe.init({
         provider: network.config.url,
-        signer: process.env.SAFE_PROPOSER_PRIVATE_KEY!,
-        safeAddress: process.env.SAFE_ADDRESS!,
+        signer: SAFE_PROPOSER_PRIVATE_KEY!,
+        safeAddress: SAFE_ADDRESS!,
         isL1SafeSingleton: true
     });
 
     const safeTx = await protocolKit.createTransaction({ transactions: [safeTransactionData] });
     const safeTxHash = await protocolKit.getTransactionHash(safeTx);
     const proposerSignature = await protocolKit.signHash(safeTxHash);
-    const proposerAddress = await ethers.computeAddress(process.env.SAFE_PROPOSER_PRIVATE_KEY!);
+    const proposerAddress = await ethers.computeAddress(SAFE_PROPOSER_PRIVATE_KEY!);
     const apiKit = new SafeApiKit({
         chainId: BigInt(network.config.chainId!)
         //txServiceUrl: "https://safe-transaction-chiado.safe.global"
     });
     await apiKit.proposeTransaction({
-        safeAddress: process.env.SAFE_ADDRESS!,
+        safeAddress: SAFE_ADDRESS!,
         safeTransactionData: safeTx.data,
         safeTxHash,
         senderAddress: proposerAddress,

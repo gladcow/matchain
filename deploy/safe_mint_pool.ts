@@ -16,6 +16,11 @@ const POOL_LOCK_DAYS = BigInt(3 * 365);
 const POOL_VESTING_DAYS = BigInt(3 * 365);
 
 async function mintPool() {
+    if (!MATTOKEN_ADDRESS) { throw new Error("MATTOKEN_ADDRESS not set"); }
+    if (!SAFE_ADDRESS) { throw new Error("SAFE_ADDRESS not set"); }
+    if (!SAFE_PROPOSER_PRIVATE_KEY) { throw new Error("SAFE_PROPOSER_PRIVATE_KEY not set"); }
+    if (!POOLOWNER_ADDRESS) { throw new Error("POOLOWNER_ADDRESS not set"); }
+
     const MATTokenFactory = await ethers.getContractFactory("MATToken");
     const token = await MATTokenFactory.attach(MATTOKEN_ADDRESS) as MATToken;
     const PoolFactory = await ethers.getContractFactory("StakingPoolFactory");
