@@ -129,6 +129,46 @@ describe("FeeDistributionVault", function () {
             expect(weights[0]).to.equal(30);
             expect(weights[1]).to.equal(70);
         });
+        it("Should detect and reject duplicate addresses", async function () {
+            const { feeVault, user1, user2, user3 } = await loadFixture(deployFixture);        
+            await expect(feeVault.setBeneficiaries(
+                [user1.address, user2.address, user1.address],
+                [40, 30, 30]
+            )).to.be.revertedWithCustomError(feeVault, "DuplicateAddress");
+        
+            await feeVault.setBeneficiaries(
+                [user1.address, user2.address, user3.address],
+                [40, 30, 30]
+            );            
+            const [addresses, weights] = await feeVault.getAllBeneficiaries();
+            expect(addresses.length).to.equal(3);
+            expect(addresses[0]).to.equal(user1.address);
+            expect(addresses[1]).to.equal(user2.address);
+            expect(addresses[2]).to.equal(user3.address);
+        });
+        it("Should allow reusing the same address in different calls", async function () {
+            const { feeVault, user1, user2, user3 } = await loadFixture(deployFixture);        
+            await feeVault.setBeneficiaries(
+                [user1.address, user2.address],
+                [60, 40]
+            );            
+            await feeVault.setBeneficiaries(
+                [user1.address, user3.address],
+                [50, 50]
+            );            
+            const [addresses, weights] = await feeVault.getAllBeneficiaries();
+            expect(addresses.length).to.equal(2);
+            expect(addresses[0]).to.equal(user1.address);
+            expect(addresses[1]).to.equal(user3.address);
+        });
+        
+        it("Should handle edge cases with many duplicate addresses", async function () {
+            const { feeVault, user1, user2, user3 } = await loadFixture(deployFixture);        
+            await expect(feeVault.setBeneficiaries(
+                [user1.address, user2.address, user1.address, user3.address, user1.address],
+                [20, 20, 20, 20, 20]
+            )).to.be.revertedWithCustomError(feeVault, "DuplicateAddress");
+        });
     });
 
     describe("Share Calculation", function () {

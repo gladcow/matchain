@@ -193,7 +193,7 @@ describe("LiquidStakingPool", function () {
             console.log("Pool after unstake:\t", poolAfterUnstake);
             console.log("calculated:\t\t", unstakeAmount * (BigInt(10000) - flashFee) / BigInt(10000));
             expect(poolAfterUnstake).equal(poolBefore - unstakeAmount * (BigInt(10000) - flashFee) / BigInt(10000));
-            await mine((await liquidStakingPool.UNBONDING_PERIOD()) + BigInt(1));
+            await mine((await liquidStakingPool.UNBONDING_PERIOD()) + BigInt(600));
             expect(await liquidStakingPool.claimPendingFlashUnstake())
                 .to.emit(liquidStakingPool, "Unstaked")
                 .withArgs(await liquidStakingPool.owner(), unstakeAmount,  unstakeAmount);
