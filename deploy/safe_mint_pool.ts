@@ -45,7 +45,7 @@ async function mintPool() {
     const safeTx = await protocolKit.createTransaction({ transactions });
     const safeTxHash = await protocolKit.getTransactionHash(safeTx);
     const proposerSignature = await protocolKit.signHash(safeTxHash);
-    const proposerAddress = await ethers.computeAddress(process.env.SAFE_PROPOSER_PRIVATE_KEY!);
+    const proposerAddress = await ethers.computeAddress(SAFE_PROPOSER_PRIVATE_KEY!);
     const apiKit = new SafeApiKit({
         chainId: BigInt(network.config.chainId!)
         //txServiceUrl: "https://safe-transaction-chiado.safe.global"
