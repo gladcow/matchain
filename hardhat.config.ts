@@ -38,6 +38,12 @@ const config: HardhatUserConfig = {
             accounts: [process.env.DEPLOYER_PRIVATE_KEY],
             chainId: 17000
         },
+        bnbtestnet: {
+            url: "https://data-seed-prebsc-1-s1.binance.org:8545",
+            chainId: 97,
+            gasPrice: 20000000000,
+            accounts: [process.env.DEPLOYER_PRIVATE_KEY],
+        }
     },
     abiExporter: {
         path: './data/abi',
