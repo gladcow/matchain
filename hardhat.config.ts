@@ -33,6 +33,10 @@ const config: HardhatUserConfig = {
             url: `https://testnet-rpc.matchain.io`,
             accounts: [deployerPrivateKey],
         },
+        matchain: {
+            url: `https://rpc.matchain.io`,
+            accounts: [deployerPrivateKey],
+        },
         holesky: {
             url: holeskyApiKey,
             accounts: [process.env.DEPLOYER_PRIVATE_KEY],
