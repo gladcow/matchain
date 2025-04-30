@@ -592,6 +592,9 @@ describe("StakingPool", function () {
                 const actualAvailable = await pool.getAvailableSelfStake();
                 // available increased after rewards
                 expect(actualAvailable).to.be.gt(availableAfterStake);
+                // all selfStake part besides 1_000_000 should be available
+                const selfStake = await pool.currentStake(poolOwner.address);
+                expect(actualAvailable).to.be.closeTo(selfStake - BigInt(1_000_000) * BigInt(10 ** 18), BigInt(1));
                 // attempting to withdraw part of available amount
                 const withdrawAmount = actualAvailable / BigInt(2);
                 await expect(pool.connect(poolOwner).unstake(withdrawAmount))

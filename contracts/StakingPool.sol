@@ -280,15 +280,17 @@ contract StakingPool is Initializable, OwnableUpgradeable {
     function getAvailableSelfStake() public view returns (uint256) {
         uint256 blocksSinceCreation = block.number - poolCreation;        
         if (blocksSinceCreation < initialLockPeriod) {
-            return selfStake > initialSelfStakeAmount ? selfStake - initialSelfStakeAmount : 0;
+            return selfStake * ratio / RATIO_PRECISION > initialSelfStakeAmount ?
+                selfStake * ratio / RATIO_PRECISION - initialSelfStakeAmount : 0;
         }
         if (blocksSinceCreation >= initialLockPeriod + vestingDuration) {
-            return selfStake;
+            return selfStake  * ratio / RATIO_PRECISION;
         }
         uint256 vestedBlocks = blocksSinceCreation - initialLockPeriod;
         uint256 vestedAmount = (initialSelfStakeAmount * vestedBlocks) / vestingDuration;
         uint256 lockedAmount = initialSelfStakeAmount - vestedAmount;
-        return selfStake > lockedAmount ? selfStake - lockedAmount : 0;
+        return selfStake * ratio / RATIO_PRECISION > lockedAmount ?
+            selfStake * ratio / RATIO_PRECISION - lockedAmount : 0;
     }
 
     function getVestingSchedule() public view returns (uint256 lockPeriodDays, uint256 vestingDurationDays)
