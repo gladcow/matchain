@@ -278,19 +278,19 @@ contract StakingPool is Initializable, OwnableUpgradeable {
      * @dev get selfstake available for unstake
      */
     function getAvailableSelfStake() public view returns (uint256) {
-        uint256 blocksSinceCreation = block.number - poolCreation;        
+        uint256 blocksSinceCreation = block.number - poolCreation;
+        uint256 currentSelfStake = (selfStake * ratio + RATIO_PRECISION - 1)/ RATIO_PRECISION;
         if (blocksSinceCreation < initialLockPeriod) {
-            return selfStake * ratio / RATIO_PRECISION > initialSelfStakeAmount ?
-                selfStake * ratio / RATIO_PRECISION - initialSelfStakeAmount : 0;
+            return currentSelfStake > initialSelfStakeAmount ?
+                currentSelfStake - initialSelfStakeAmount : 0;
         }
         if (blocksSinceCreation >= initialLockPeriod + vestingDuration) {
-            return selfStake  * ratio / RATIO_PRECISION;
+            return currentSelfStake;
         }
         uint256 vestedBlocks = blocksSinceCreation - initialLockPeriod;
         uint256 vestedAmount = (initialSelfStakeAmount * vestedBlocks) / vestingDuration;
         uint256 lockedAmount = initialSelfStakeAmount - vestedAmount;
-        return selfStake * ratio / RATIO_PRECISION > lockedAmount ?
-            selfStake * ratio / RATIO_PRECISION - lockedAmount : 0;
+        return currentSelfStake > lockedAmount ? currentSelfStake - lockedAmount : 0;
     }
 
     function getVestingSchedule() public view returns (uint256 lockPeriodDays, uint256 vestingDurationDays)
@@ -313,7 +313,7 @@ contract StakingPool is Initializable, OwnableUpgradeable {
     }
 
     function totalStake() public view returns (uint256) {
-        return totalStakedAmount * ratio / RATIO_PRECISION;
+        return (totalStakedAmount * ratio + RATIO_PRECISION - 1)/ RATIO_PRECISION;
     }
 
     /**
