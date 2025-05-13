@@ -573,7 +573,7 @@ describe("LiquidStakingPool", function () {
             await expect(
               liquidStakingPool.connect(owner).changeStakingPool(await stakingPool1.getAddress())
             ).to.be.revertedWithCustomError(liquidStakingPool, "MigrationInProgress");
-            await mine(605000);
+            await mine(2 * 605000);
             await liquidStakingPool.connect(owner).completeMigration();
 
             await expect(
@@ -1022,7 +1022,7 @@ describe("LiquidStakingPool", function () {
             }
 
             // 7. check regular unstaking works after unbonding period
-            await mine(605000);
+            await mine(2 * 605000);
             const balanceBeforeClaim = await token.balanceOf(staker1.address);
             const flashPoolBeforeClaim = await liquidStakingPool.flashPool();
             await liquidStakingPool.connect(staker1).claimUnstake();
