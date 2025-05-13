@@ -5,8 +5,8 @@ async function main() {
     console.log(`\nNetwork: ${network.name}`);
     console.log("Deploying contracts with account:", deployer.address);
 
-    const matTokenAddress = "0x638417a14E676DAD23c684E32b5A2880CF0BEE34";
-    const stakingPoolAddress = "0xbd3EafB57A49b5581FB61ADEbF5481CdB68DC01c";
+    const matTokenAddress = "0x71293653f109e2c44412056aB0F3c5523224DbA1";
+    const stakingPoolAddress = "0xB65a362c9e37b389c7d5F8ab785dbF3ad1859E81";
     const ownerAddress = deployer.address;
 
     console.log("\nUsing addresses:");

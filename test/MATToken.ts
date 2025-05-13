@@ -223,7 +223,7 @@ describe("MATToken", function () {
                 pools.push(pool);
             }
 
-            await mine(1000);
+            await mine(2 * 1000);
 
             // reward distribution to generate dust
             await token.rewardDistribution();

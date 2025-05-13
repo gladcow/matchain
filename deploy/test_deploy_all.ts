@@ -48,7 +48,7 @@ async function deployAll() {
     const MATToken = await ethers.getContractFactory("MATToken");
     const token = await upgrades.deployProxy(
         MATToken,
-        ["Matchain", "MAT", initialOwner.address, config.target],
+        ["TestTokenDontUse", "TAM", initialOwner.address, config.target],
         {initialOwner: initialOwner.address}
     );
     await token.waitForDeployment();
@@ -70,13 +70,14 @@ async function deployAll() {
     console.log("Ownership NFT contract:", await poolFactory.ownershipNFT());
 
     // send funds to owner
-    const tx = await deployer.sendTransaction({to: initialOwner.address, value: BigInt(3 * 10**16)});
+    const tx = await deployer.sendTransaction({to: initialOwner.address, value: BigInt(3 * 10**14)});
     await tx.wait();
     console.log("owner balance", await ethers.provider.getBalance(initialOwner.address));
-
+    let nonce = await initialOwner.getNonce();
+    console.log("nonce", await initialOwner.getNonce());
     // init config
-    await config.connect(initialOwner).setToken(token.target);
-    await config.connect(initialOwner).setPoolFactory(poolFactory.target);
+    await config.connect(initialOwner).setToken(token.target, {nonce: nonce++});
+    await config.connect(initialOwner).setPoolFactory(poolFactory.target, {nonce: nonce++});
 
     // mint 21 pool
     let lspBasePool;
@@ -85,10 +86,10 @@ async function deployAll() {
         console.log(i + 1, "pool owner", poolOwner.address);
         console.log(i + 1, "pool owner private key", poolOwner.privateKey);
         const txApprove = await token.connect(initialOwner).approve(poolFactory.target,
-            BigInt(1_000_000) * BigInt(10**18));
+            BigInt(1_000_000) * BigInt(10**18), {nonce: nonce++});
         await txApprove.wait();
         const tx = await poolFactory.connect(initialOwner).mintPool(
-            poolOwner.address, POOL_METADATA[i], 365 * 3, 365 * 3);
+            poolOwner.address, POOL_METADATA[i], 365 * 3, 365 * 3, {nonce: nonce++});
         const txReceipt = await tx.wait();
         const poolAddress = ethers.getAddress(
             "0x" + BigInt(txReceipt?.logs[5].data!).toString(16).padStart(40, '0')
