@@ -20,7 +20,7 @@ contract StakingPool is Initializable, OwnableUpgradeable {
     uint256 public constant BLOCKS_PER_SECOND = 2; // 1 second per block for Match Chain
     uint256 public constant BLOCKS_PER_DAY = 86400 * BLOCKS_PER_SECOND;
 
-    uint256 private constant RATIO_PRECISION = 10**16;
+    uint256 public constant RATIO_PRECISION = 10**16;
 
     PoolOwnership public ownershipNFT;
     MATToken public token;
@@ -30,7 +30,7 @@ contract StakingPool is Initializable, OwnableUpgradeable {
     mapping(address => uint256) private stakes;
     // Coefficient used to calculate real amounts from the shares.
     // Current amount = shares * ratio / RATIO_PRECISION
-    uint256 private ratio;
+    uint256 public ratio;
     // Current number of staker. Contract doesn't use it,  it is for information only
     uint256 public stakers;
     // Total staked amount nominated in shares
