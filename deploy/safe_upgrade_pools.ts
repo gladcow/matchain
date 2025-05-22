@@ -7,7 +7,10 @@ const { ethers, upgrades } = require("hardhat");
 
 const POOL_BEACON_ADDRESS = process.env.POOL_BEACON_ADDRESS;
 const SAFE_ADDRESS = process.env.SAFE_ADDRESS;
+const SAFE_TX_SERVICE_URL = process.env.SAFE_TX_SERVICE_URL; // For Matchain mainnet this is https://prod.matchain.keypersafe.xyz/api
 const SAFE_PROPOSER_PRIVATE_KEY = process.env.SAFE_PROPOSER_PRIVATE_KEY;
+
+const MATCHAIN_CHAINID = 698;
 
 async function updatePoolBeacon() {
     if (!POOL_BEACON_ADDRESS) { throw new Error("POOL_BEACON_ADDRESS not set"); }
@@ -38,7 +41,15 @@ async function updatePoolBeacon() {
         provider: network.config.url,
         signer: SAFE_PROPOSER_PRIVATE_KEY!,
         safeAddress: SAFE_ADDRESS!,
-        isL1SafeSingleton: true
+        contractNetworks: {
+            [MATCHAIN_CHAINID]: { // use this addresses for Matchain only,  other chains use default values
+                safeProxyFactoryAddress: '0xa6B71E26C5e0845f74c812102Ca7114b6a896AB2',
+                multiSendAddress: '0xA238CBeb142c10Ef7Ad8442C6D1f9E89e07e7761',
+                multiSendCallOnlyAddress: '0x40A2aCCbd92BCA938b02010E17A5b8929b49130D',
+                signMessageLibAddress: '0xA65387F16B013cf2Af4605Ad8aA5ec25a2cbA3a2',
+                createCallAddress: '0x7cbB62EaA69F79e6873cD1ecB2392971036cFAa4',
+            }
+        }
     });
 
     const safeTx = await protocolKit.createTransaction({ transactions: [safeTransactionData] });
@@ -46,8 +57,8 @@ async function updatePoolBeacon() {
     const proposerSignature = await protocolKit.signHash(safeTxHash);
     const proposerAddress = await ethers.computeAddress(SAFE_PROPOSER_PRIVATE_KEY!);
     const apiKit = new SafeApiKit({
-        chainId: BigInt(network.config.chainId!)
-        //txServiceUrl: "https://safe-transaction-chiado.safe.global"
+        chainId: BigInt(network.config.chainId!),
+        txServiceUrl: SAFE_TX_SERVICE_URL
     });
     await apiKit.proposeTransaction({
         safeAddress: SAFE_ADDRESS!,

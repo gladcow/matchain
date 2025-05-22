@@ -36,6 +36,7 @@ const config: HardhatUserConfig = {
         matchain: {
             url: `https://rpc.matchain.io`,
             accounts: [deployerPrivateKey],
+            chainId: 698,
         },
         holesky: {
             url: holeskyApiKey,
