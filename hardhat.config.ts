@@ -61,7 +61,23 @@ const config: HardhatUserConfig = {
         clear: true,
         spacing: 2,
         format: "json",
-    }
+    },
+    etherscan: {
+        apiKey: {
+            // Is not required by blockscout. Can be any non-empty string
+            'matchain': "abc"
+        },
+        customChains: [
+            {
+                network: "matchain",
+                chainId: 698,
+                urls: {
+                    apiURL: "https://matchscan.io/api",
+                    browserURL: "https://matchscan.io/",
+                }
+            }
+        ]
+    },
 };
 
 export default config;
