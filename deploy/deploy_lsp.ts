@@ -1,22 +1,32 @@
 import { ethers, upgrades, network } from "hardhat";
 
+const MATTOKEN_ADDRESS = process.env.MATTOKEN_ADDRESS;
+const STAKING_POOL_FOR_LSP = process.env.STAKING_POOL_FOR_LSP;
+
 async function main() {
     const [deployer] = await ethers.getSigners();
     console.log(`\nNetwork: ${network.name}`);
     console.log("Deploying contracts with account:", deployer.address);
 
-    const matTokenAddress = "0x71293653f109e2c44412056aB0F3c5523224DbA1";
-    const stakingPoolAddress = "0xB65a362c9e37b389c7d5F8ab785dbF3ad1859E81";
+    if(!MATTOKEN_ADDRESS) {
+        console.error("MATTOKEN_ADDRESS is undefined");
+        process.exit(1);
+    }
+    if(!STAKING_POOL_FOR_LSP) {
+        console.error("STAKING_POOL_FOR_LSP is undefined");
+        process.exit(1);
+    }
+
     const ownerAddress = deployer.address;
 
     console.log("\nUsing addresses:");
-    console.log("MAT Token:", matTokenAddress);
-    console.log("Staking Pool:", stakingPoolAddress);
+    console.log("MAT Token:", MATTOKEN_ADDRESS);
+    console.log("Staking Pool:", STAKING_POOL_FOR_LSP);
     console.log("Owner:", ownerAddress);
 
     console.log("\nVerifying contract access...");
-    const matVerified = await verifyMATToken(matTokenAddress);
-    const poolVerified = await verifyStakingPool(stakingPoolAddress);
+    const matVerified = await verifyMATToken(MATTOKEN_ADDRESS);
+    const poolVerified = await verifyStakingPool(STAKING_POOL_FOR_LSP);
 
     if (!matVerified || !poolVerified) {
         console.error("\nMake sure to:");
@@ -32,7 +42,7 @@ async function main() {
     
     const feeVault = await upgrades.deployProxy(
         FeeDistributionVaultFactory,
-        [ownerAddress, matTokenAddress],
+        [ownerAddress, MATTOKEN_ADDRESS],
         {
             initializer: 'initialize',
             initialOwner: ownerAddress
@@ -57,8 +67,8 @@ async function main() {
     const liquidStakingPool = await upgrades.deployProxy(
         LiquidStakingPoolFactory,
         [
-            matTokenAddress,
-            stakingPoolAddress,
+            MATTOKEN_ADDRESS,
+            STAKING_POOL_FOR_LSP,
             ownerAddress,
             feeVaultAddress
         ],
