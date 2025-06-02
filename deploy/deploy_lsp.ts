@@ -2,6 +2,7 @@ import { ethers, upgrades, network } from "hardhat";
 
 const MATTOKEN_ADDRESS = process.env.MATTOKEN_ADDRESS;
 const STAKING_POOL_FOR_LSP = process.env.STAKING_POOL_FOR_LSP;
+const ADDITIONAL_BENEFICIARY_ADDRESS = process.env.ADDITIONAL_BENEFICIARY_ADDRESS;
 
 async function main() {
     const [deployer] = await ethers.getSigners();
@@ -16,6 +17,9 @@ async function main() {
         console.error("STAKING_POOL_FOR_LSP is undefined");
         process.exit(1);
     }
+    if(!ADDITIONAL_BENEFICIARY_ADDRESS) {
+        console.log("ADDITIONAL_BENEFICIARY_ADDRESS is undefined, use only 1 beneficiary");
+    }
 
     const ownerAddress = deployer.address;
 
@@ -23,6 +27,7 @@ async function main() {
     console.log("MAT Token:", MATTOKEN_ADDRESS);
     console.log("Staking Pool:", STAKING_POOL_FOR_LSP);
     console.log("Owner:", ownerAddress);
+    console.log("Additional benefeciary:", ADDITIONAL_BENEFICIARY_ADDRESS);
 
     console.log("\nVerifying contract access...");
     const matVerified = await verifyMATToken(MATTOKEN_ADDRESS);
@@ -54,12 +59,19 @@ async function main() {
     console.log("FeeDistributionVault deployed to:", feeVaultAddress);
     
     console.log("\nSetting beneficiary...");
-    const setBeneficiaryTx = await feeVault.setBeneficiaries(
-        [ownerAddress], // Just the deployer as beneficiary
-        [100]           // 100% weight
-    );
+    const setBeneficiaryTx =
+        ADDITIONAL_BENEFICIARY_ADDRESS ?
+            await feeVault.setBeneficiaries(
+                [ownerAddress, ADDITIONAL_BENEFICIARY_ADDRESS],
+                [80, 20]
+            )
+            :
+            await feeVault.setBeneficiaries(
+                [ownerAddress], // Just the deployer as beneficiary
+                [100]           // 100% weight
+            );
     await setBeneficiaryTx.wait();
-    console.log("Beneficiary set to:", ownerAddress);
+    console.log("Beneficiary set to:", ownerAddress, ADDITIONAL_BENEFICIARY_ADDRESS);
 
     console.log("\nDeploying LiquidStakingPool...");
     const LiquidStakingPoolFactory = await ethers.getContractFactory("LiquidStakingPool");
