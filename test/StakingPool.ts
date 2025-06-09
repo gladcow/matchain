@@ -360,6 +360,28 @@ describe("StakingPool", function () {
             await pool.connect(delegator1).claimUnstakes();
             expect(await token.balanceOf(delegator1)).to.equal(finalDelegatorStake);
         });
+        it("Should claim correct amount with several pending unstakes", async function () {
+            const { pool, token, delegator1 } = await loadFixture(deployFixture);
+
+            await token.transfer(delegator1, BigInt(1_000_000) * BigInt(10 ** 18));
+            await token.connect(delegator1).approve(pool, BigInt(1_000_000) * BigInt(10 ** 18));
+            await pool.connect(delegator1).stake(BigInt(1_000_000) * BigInt(10 ** 18));
+
+            await pool.connect(delegator1).unstake(BigInt(100_000) * BigInt(10 ** 18));
+            await pool.connect(delegator1).unstake(BigInt(100_000) * BigInt(10 ** 18));
+            await mine(10_000);
+            await pool.connect(delegator1).unstake(BigInt(100_000) * BigInt(10 ** 18));
+            await mine(10_000);
+            await pool.connect(delegator1).unstake(BigInt(100_000) * BigInt(10 ** 18));
+
+            const initialUnstakes = await pool.pendingUnstakes(delegator1.address);
+            expect(initialUnstakes.length).to.equal(3); // 2 first unstakes should be aggregated
+
+            await mine(2 * 7 * 24 * 60 * 60 - 20_000);
+            await pool.connect(delegator1).safeClaimUnstakes();
+            const finalUnstakes = await pool.pendingUnstakes(delegator1.address);
+            expect(finalUnstakes.length).to.equal(2);
+        });
     });
 
     describe("Pool Owner Operations", function () {
