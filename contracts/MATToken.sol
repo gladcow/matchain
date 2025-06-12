@@ -4,6 +4,7 @@ pragma solidity ^0.8.10;
 import "@openzeppelin/contracts-upgradeable/token/ERC20/ERC20Upgradeable.sol";
 import "./StakingPool.sol";
 import "./MatchConfig.sol";
+import "hardhat/console.sol";
 
 uint256 constant MIN_POOL_SELFSTAKE = 1_000_000 * 1e18;
 
@@ -113,27 +114,43 @@ contract MATToken is ERC20Upgradeable {
         
         require(rewardAmount > 0, "No rewards to distribute");
 
+        console.log("rewardAmount", rewardAmount);
         // Track total distributed amount
         uint256 totalDistributed;
+        uint256[MAX_POOL_NUMBER] memory poolOwnerRewards;
+        uint256[MAX_POOL_NUMBER] memory poolRewards;
         for (uint256 i = 0; i < poolIndex; i++) {
             StakingPool pool = activePools[i];
             // distribute owner reward
             address poolOwner = pool.owner();
             uint256 ownerAmount = rewardAmount / (poolIndex * 2);
             _mint(address(pool), ownerAmount);
-            pool.increaseSelfStake(ownerAmount);
+            // pool.increaseSelfStake(ownerAmount);
+            // We can't call pool.increaseSelfStake immediately because it will change
+            // pool.totalStake and reward calculation
+            poolOwnerRewards[i] = ownerAmount;
 
             // distribute pool reward
             uint256 poolAmount = ((rewardAmount / 2) * pool.totalStake()) / totalStaked;
             _mint(address(pool), poolAmount);
-            pool.replenish(poolAmount);
+            // pool.replenish(poolAmount);
+            // We can't call pool.replenish immediately because it will change
+            // pool.totalStake and reward calculation
+            poolRewards[i] = poolAmount;
 
             totalDistributed += ownerAmount + poolAmount;
         }
+        for (uint256 i = 0; i < poolIndex; i++) {
+            StakingPool pool = activePools[i];
+            pool.increaseSelfStake(poolOwnerRewards[i]);
+            pool.replenish(poolRewards[i]);
+        }
+        console.log("totalDistributed", totalDistributed);
         totalEmitted += totalDistributed;
 
         uint256 dustAmount = totalDistributed <= rewardAmount ? 
             rewardAmount - totalDistributed : 0;
+        console.log("dustAmount", dustAmount);
         if (dustAmount > 0) {
             dust += dustAmount;
         }

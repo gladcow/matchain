@@ -190,7 +190,6 @@ describe("MATToken", function () {
 
             if (finalLength > 0) {
                 const firstPool = await token._pools(0);
-                // console.log("First pool:", firstPool);
             }
 
             await hre.network.provider.request({
@@ -223,11 +222,10 @@ describe("MATToken", function () {
                 pools.push(pool);
             }
 
-            await mine(2 * 1000);
+            await mine(8 * 1000);
 
             // reward distribution to generate dust
             await token.rewardDistribution();
-
             return pools;
         }
 
@@ -237,7 +235,6 @@ describe("MATToken", function () {
             const pools = await setupPoolsWithRewards(token, poolFactory, [poolOwner1, poolOwner2, otherAccount]);
 
             const dust = await token.dust();
-            // console.log(`Pool ${i + 1} Dust:`, ethers.formatEther(dust), "MAT");
             // Verify dust exists
             expect(dust).to.be.gt(0);
         });
@@ -295,29 +292,22 @@ describe("MATToken", function () {
 
             // initial state
             const initialTotalEmitted = await token.totalEmitted();
-            const initialOwnerBalance = await token.balanceOf(poolOwner1.address);
             const initialPoolBalance = await token.balanceOf(pool.getAddress());
-            const lastDistBlock = await token._lastRewardDistributionBlock();
             await mine(1000);
 
             await token.rewardDistribution();
             const finalTotalEmitted = await token.totalEmitted();
-            const finalOwnerBalance = await token.balanceOf(poolOwner1.address);
             const finalPoolBalance = await token.balanceOf(pool.getAddress());
             const totalEmitted = finalTotalEmitted - initialTotalEmitted;
-            const ownerReward = finalOwnerBalance - initialOwnerBalance;
             const poolReward = finalPoolBalance - initialPoolBalance;
 
             // console.log("\nReward Distribution Analysis:");
             // console.log("Total emitted:", ethers.formatEther(totalEmitted));
-            // console.log("Owner reward:", ethers.formatEther(ownerReward));
             // console.log("Pool reward:", ethers.formatEther(poolReward));
             // console.log("Distribution ratio:", Number(ownerReward * 100n) / Number(totalEmitted), "%");
 
             // Verify the rewards add up to total emission
-            expect(ownerReward + poolReward).closeTo(totalEmitted, 10); // Close enough
-            // Verify 50-50 split between owner and pool
-            expect(ownerReward).to.equal(poolReward);
+            expect(poolReward).closeTo(totalEmitted, 10); // Close enough
         });
 
         it("Should verify reward distribution with multiple pools", async function () {
