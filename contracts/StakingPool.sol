@@ -339,6 +339,18 @@ contract StakingPool is Initializable, OwnableUpgradeable {
     }
 
     /**
+     * @dev amount should be already moved to pool address, only MatToken can
+     * call this method
+     */
+    function increaseSelfStake(uint256 amount) public {
+        require(msg.sender == address(token), "only MATToken");
+        require(amount > 0, "no funds");
+        selfStake += amount * RATIO_PRECISION / ratio;
+        totalStakedAmount += amount * RATIO_PRECISION / ratio;
+        emit Staked(owner(), amount);
+    }
+
+    /**
      * @dev sets pool owner fee,  can be called only by pool owner
      */
     function setFee(uint256 newFee) public onlyOwner {

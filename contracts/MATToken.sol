@@ -120,7 +120,8 @@ contract MATToken is ERC20Upgradeable {
             // distribute owner reward
             address poolOwner = pool.owner();
             uint256 ownerAmount = rewardAmount / (poolIndex * 2);
-            _mint(poolOwner, ownerAmount);
+            _mint(address(pool), ownerAmount);
+            pool.increaseSelfStake(ownerAmount);
 
             // distribute pool reward
             uint256 poolAmount = ((rewardAmount / 2) * pool.totalStake()) / totalStaked;
