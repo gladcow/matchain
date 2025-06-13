@@ -29,6 +29,8 @@ contract MATToken is ERC20Upgradeable {
     // reserve some gap for the future upgrades
     uint256[25] private __reserved;
 
+    event PoolOwnerStakeIncreased(address indexed pool, uint256 amount);
+
     /**
     * @dev
     * _name - name of the token,
@@ -115,19 +117,43 @@ contract MATToken is ERC20Upgradeable {
 
         // Track total distributed amount
         uint256 totalDistributed;
+        uint256[MAX_POOL_NUMBER] memory poolOwnerRewards;
+        uint256[MAX_POOL_NUMBER] memory poolRewards;
         for (uint256 i = 0; i < poolIndex; i++) {
             StakingPool pool = activePools[i];
             // distribute owner reward
-            address poolOwner = pool.owner();
+            // address poolOwner = pool.owner();
             uint256 ownerAmount = rewardAmount / (poolIndex * 2);
-            _mint(poolOwner, ownerAmount);
+            _mint(address(pool), ownerAmount);
+            // pool.increaseSelfStake(ownerAmount);
+            // We can't call pool.increaseSelfStake immediately because it will change
+            // pool.totalStake and reward calculation
+            poolOwnerRewards[i] = ownerAmount;
 
             // distribute pool reward
             uint256 poolAmount = ((rewardAmount / 2) * pool.totalStake()) / totalStaked;
             _mint(address(pool), poolAmount);
-            pool.replenish(poolAmount);
+            // pool.replenish(poolAmount);
+            // We can't call pool.replenish immediately because it will change
+            // pool.totalStake and reward calculation
+            poolRewards[i] = poolAmount;
 
             totalDistributed += ownerAmount + poolAmount;
+        }
+        for (uint256 i = 0; i < poolIndex; i++) {
+            StakingPool pool = activePools[i];
+            
+            address poolOwner = pool.owner();
+            uint256 ownerStakeBefore = pool.currentStake(poolOwner);
+
+            pool.increaseSelfStake(poolOwnerRewards[i]);
+            pool.replenish(poolRewards[i]);
+
+            uint256 ownerStakeAfter = pool.currentStake(poolOwner);
+            emit PoolOwnerStakeIncreased(
+                address(pool),
+                ownerStakeAfter - ownerStakeBefore
+            );
         }
         totalEmitted += totalDistributed;
 

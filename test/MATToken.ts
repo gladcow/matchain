@@ -190,7 +190,6 @@ describe("MATToken", function () {
 
             if (finalLength > 0) {
                 const firstPool = await token._pools(0);
-                // console.log("First pool:", firstPool);
             }
 
             await hre.network.provider.request({
@@ -223,11 +222,10 @@ describe("MATToken", function () {
                 pools.push(pool);
             }
 
-            await mine(2 * 1000);
+            await mine(8 * 1000);
 
             // reward distribution to generate dust
             await token.rewardDistribution();
-
             return pools;
         }
 
@@ -237,7 +235,6 @@ describe("MATToken", function () {
             const pools = await setupPoolsWithRewards(token, poolFactory, [poolOwner1, poolOwner2, otherAccount]);
 
             const dust = await token.dust();
-            // console.log(`Pool ${i + 1} Dust:`, ethers.formatEther(dust), "MAT");
             // Verify dust exists
             expect(dust).to.be.gt(0);
         });
@@ -275,6 +272,53 @@ describe("MATToken", function () {
         });
     });
 
+    describe("Reward distribution", function () {
+        it("Correct reward size", async function () {
+            const { token, poolFactory, poolOwner1} = await loadFixture(deployFixture);
+            await token.transfer(poolOwner1.address, BigInt(1_100_000) * BigInt(10 ** 18));
+            await token.connect(poolOwner1).approve(poolFactory.target, BigInt(1_000_000) * BigInt(10 ** 18));
+            const mintTx = await poolFactory.connect(poolOwner1).mintPool(poolOwner1.address, "", lockPeriodDays, vestingPeriodDays);
+            const mintReceipt = await mintTx.wait();
+            const poolAddress = ethers.getAddress(
+                "0x" + BigInt(mintReceipt?.logs[4].data!).toString(16).padStart(40, '0')
+            );
+            const pool = await ethers.getContractAt("StakingPool", poolAddress) as StakingPool;
+            await token.rewardDistribution();
+            const initialTotalStake = await pool.totalStake();
+            await mine(5999); // 1000 MAT generated
+            await token.rewardDistribution();
+            const finalTotalStake = await pool.totalStake();
+            expect(finalTotalStake - initialTotalStake).closeTo(BigInt(1_000) * BigInt(10 ** 18), BigInt(10 ** 10));
+        });
+
+        it("Correct reward proportions", async function () {
+            const { token, poolFactory, poolOwner1, otherAccount } = await loadFixture(deployFixture);
+            await token.transfer(poolOwner1.address, BigInt(1_100_000) * BigInt(10 ** 18));
+            await token.connect(poolOwner1).approve(poolFactory.target, BigInt(1_000_000) * BigInt(10 ** 18));
+            const mintTx = await poolFactory.connect(poolOwner1).mintPool(poolOwner1.address, "", lockPeriodDays, vestingPeriodDays);
+            const mintReceipt = await mintTx.wait();
+            const poolAddress = ethers.getAddress(
+                "0x" + BigInt(mintReceipt?.logs[4].data!).toString(16).padStart(40, '0')
+            );
+            const pool = await ethers.getContractAt("StakingPool", poolAddress) as StakingPool;
+            await token.transfer(otherAccount.address, BigInt(500_000) * BigInt(10 ** 18));
+            await token.connect(otherAccount).approve(pool.target, BigInt(500_000) * BigInt(10 ** 18));
+            await pool.connect(otherAccount).stake(BigInt(500_000) * BigInt(10 ** 18));
+            await token.rewardDistribution();
+            const initialTotalStake = await pool.totalStake();
+            const initialSelfStake = await pool.currentStake(poolOwner1.address);
+            const initialUserStake = await pool.currentStake(otherAccount.address);
+            await mine(5999); // 1000 MAT generated
+            await token.rewardDistribution();
+            const finalTotalStake = await pool.totalStake();
+            const finalSelfStake = await pool.currentStake(poolOwner1.address);
+            const finalUserStake = await pool.currentStake(otherAccount.address);
+            expect(finalTotalStake - initialTotalStake).closeTo(BigInt(1_000) * BigInt(10 ** 18), BigInt(10 ** 10));
+            expect(finalSelfStake - initialSelfStake).closeTo(BigInt(850) * BigInt(10 ** 18), BigInt(10 ** 18));
+            expect(finalUserStake - initialUserStake).closeTo(BigInt(150) * BigInt(10 ** 18), BigInt(10 ** 18));
+        });
+    });
+
     describe("Halving Mechanism", function () {
         async function createPool(token: MATToken, poolFactory: StakingPoolFactory, owner: any) {
             const factoryAddress = await poolFactory.getAddress();
@@ -295,29 +339,22 @@ describe("MATToken", function () {
 
             // initial state
             const initialTotalEmitted = await token.totalEmitted();
-            const initialOwnerBalance = await token.balanceOf(poolOwner1.address);
             const initialPoolBalance = await token.balanceOf(pool.getAddress());
-            const lastDistBlock = await token._lastRewardDistributionBlock();
             await mine(1000);
 
             await token.rewardDistribution();
             const finalTotalEmitted = await token.totalEmitted();
-            const finalOwnerBalance = await token.balanceOf(poolOwner1.address);
             const finalPoolBalance = await token.balanceOf(pool.getAddress());
             const totalEmitted = finalTotalEmitted - initialTotalEmitted;
-            const ownerReward = finalOwnerBalance - initialOwnerBalance;
             const poolReward = finalPoolBalance - initialPoolBalance;
 
             // console.log("\nReward Distribution Analysis:");
             // console.log("Total emitted:", ethers.formatEther(totalEmitted));
-            // console.log("Owner reward:", ethers.formatEther(ownerReward));
             // console.log("Pool reward:", ethers.formatEther(poolReward));
             // console.log("Distribution ratio:", Number(ownerReward * 100n) / Number(totalEmitted), "%");
 
             // Verify the rewards add up to total emission
-            expect(ownerReward + poolReward).closeTo(totalEmitted, 10); // Close enough
-            // Verify 50-50 split between owner and pool
-            expect(ownerReward).to.equal(poolReward);
+            expect(poolReward).closeTo(totalEmitted, 10); // Close enough
         });
 
         it("Should verify reward distribution with multiple pools", async function () {
