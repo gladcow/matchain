@@ -4,7 +4,6 @@ pragma solidity ^0.8.10;
 import "@openzeppelin/contracts-upgradeable/token/ERC20/ERC20Upgradeable.sol";
 import "./StakingPool.sol";
 import "./MatchConfig.sol";
-import "hardhat/console.sol";
 
 uint256 constant MIN_POOL_SELFSTAKE = 1_000_000 * 1e18;
 
@@ -116,7 +115,6 @@ contract MATToken is ERC20Upgradeable {
         
         require(rewardAmount > 0, "No rewards to distribute");
 
-        console.log("rewardAmount", rewardAmount);
         // Track total distributed amount
         uint256 totalDistributed;
         uint256[MAX_POOL_NUMBER] memory poolOwnerRewards;
@@ -157,12 +155,10 @@ contract MATToken is ERC20Upgradeable {
                 ownerStakeAfter - ownerStakeBefore
             );
         }
-        console.log("totalDistributed", totalDistributed);
         totalEmitted += totalDistributed;
 
         uint256 dustAmount = totalDistributed <= rewardAmount ? 
             rewardAmount - totalDistributed : 0;
-        console.log("dustAmount", dustAmount);
         if (dustAmount > 0) {
             dust += dustAmount;
         }
