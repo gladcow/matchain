@@ -30,6 +30,8 @@ contract MATToken is ERC20Upgradeable {
     // reserve some gap for the future upgrades
     uint256[25] private __reserved;
 
+    event PoolOwnerStakeIncreased(address indexed pool, uint256 amount);
+
     /**
     * @dev
     * _name - name of the token,
@@ -122,7 +124,7 @@ contract MATToken is ERC20Upgradeable {
         for (uint256 i = 0; i < poolIndex; i++) {
             StakingPool pool = activePools[i];
             // distribute owner reward
-            address poolOwner = pool.owner();
+            // address poolOwner = pool.owner();
             uint256 ownerAmount = rewardAmount / (poolIndex * 2);
             _mint(address(pool), ownerAmount);
             // pool.increaseSelfStake(ownerAmount);
@@ -142,8 +144,18 @@ contract MATToken is ERC20Upgradeable {
         }
         for (uint256 i = 0; i < poolIndex; i++) {
             StakingPool pool = activePools[i];
+            
+            address poolOwner = pool.owner();
+            uint256 ownerStakeBefore = pool.currentStake(poolOwner);
+
             pool.increaseSelfStake(poolOwnerRewards[i]);
             pool.replenish(poolRewards[i]);
+
+            uint256 ownerStakeAfter = pool.currentStake(poolOwner);
+            emit PoolOwnerStakeIncreased(
+                address(pool),
+                ownerStakeAfter - ownerStakeBefore
+            );
         }
         console.log("totalDistributed", totalDistributed);
         totalEmitted += totalDistributed;
