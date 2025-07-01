@@ -158,23 +158,21 @@ contract FeeDistributionVault is
         if (balance == 0) revert NoTokensToDistribute();
 
         uint256 distributedAmount = 0;
+        uint256[] memory shares = new uint256[](beneficiaries.length);
         
         // distribute to all beneficiaries except the last one
         for (uint256 i = 0; i < beneficiaries.length - 1; i++) {
-            uint256 share = calculateShare(i, balance);
-            if (share > 0) {
-                matToken.safeTransfer(beneficiaries[i].addr, share);
-                distributedAmount += share;
-            }
+            shares[i] = calculateShare(i, balance);
+            distributedAmount += shares[i];
         }
-        
-        // send remaining amount to the last beneficiary to avoid dust
-        uint256 remainingAmount = balance - distributedAmount;
-        if (remainingAmount > 0) {
-            matToken.safeTransfer(
-                beneficiaries[beneficiaries.length - 1].addr,
-                remainingAmount
-            );
+        // calculate remaining amount to the last beneficiary to avoid dust
+        shares[shares.length - 1] = balance - distributedAmount;
+
+        // send all shares
+        for (uint256 i = 0; i < beneficiaries.length; i++) {
+            if (shares[i] > 0) {
+                matToken.safeTransfer(beneficiaries[i].addr, shares[i]);
+            }
         }
         
         emit TokensDistributed(balance);
