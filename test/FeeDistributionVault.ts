@@ -376,8 +376,8 @@ describe("FeeDistributionVault", function () {
         it("Should handle distribution with many beneficiaries", async function () {
             const { feeVault, token, owner, otherAccounts } = await loadFixture(deployFixture);
 
-            // 10 beneficiaries
-            const beneficiaryCount = 10;
+            // 5 beneficiaries
+            const beneficiaryCount = 5;
             const addresses = otherAccounts.slice(0, beneficiaryCount).map(account => account.address);
             const weights = Array(beneficiaryCount).fill(10); // Equal weights
 
@@ -388,7 +388,7 @@ describe("FeeDistributionVault", function () {
             await feeVault.distribute();
 
             for (let i = 0; i < beneficiaryCount; i++) {
-                expect(await token.balanceOf(addresses[i])).to.equal(ethers.parseEther("10"));
+                expect(await token.balanceOf(addresses[i])).to.equal(ethers.parseEther("20"));
             }
 
             expect(await token.balanceOf(await feeVault.getAddress())).to.equal(0);

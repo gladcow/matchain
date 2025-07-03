@@ -13,6 +13,7 @@ contract FeeDistributionVault is
     ReentrancyGuardUpgradeable
 {
     using SafeERC20 for IERC20;
+    uint256 public constant MAX_BENEFICIARIES_NUMBER = 5;
 
     IERC20 public matToken;
 
@@ -50,6 +51,7 @@ contract FeeDistributionVault is
     error IndexOutOfBounds();
     error TotalWeightIsZero();
     error DuplicateAddress();
+    error TooManyBenefeciares();
 
     uint256[25] private __gap;
 
@@ -78,6 +80,7 @@ contract FeeDistributionVault is
     ) external onlyOwner {
         if (addresses.length != weights.length) revert ArrayLengthMismatch();
         if (addresses.length == 0) revert EmptyBeneficiaries();
+        if (addresses.length > MAX_BENEFICIARIES_NUMBER) revert TooManyBenefeciares();
 
         // clear existing array
         delete beneficiaries;
