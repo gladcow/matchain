@@ -86,10 +86,23 @@ contract MATToken is ERC20Upgradeable {
         for (uint256 i = 0; i < _pools.length; i++) {
             StakingPool pool = StakingPool(_pools[i]);
             if (!pool.active()) continue;
-            activePools[poolIndex] = pool;
-            poolIndex++;
-            totalStaked += pool.totalStake();
-            if (poolIndex == MAX_POOL_NUMBER) break;
+            uint256 poolStake = pool.totalStake();
+            if (poolIndex < MAX_POOL_NUMBER) {
+                activePools[poolIndex] = pool;
+                poolIndex++;
+            }
+            // Find the correct position and shift elements
+            uint256 j = poolIndex;
+            while (j > 0 && activePools[j - 1].totalStake() > poolStake) {
+                if (j < MAX_POOL_NUMBER) {
+                    activePools[j] = activePools[j - 1];
+                }
+                j--;
+            }
+            if (j < MAX_POOL_NUMBER) {
+                activePools[j] = pool;
+                totalStaked += poolStake;
+            }
         }
 
         require(poolIndex > 0, "No active pools");
