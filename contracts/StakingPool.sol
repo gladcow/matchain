@@ -123,6 +123,7 @@ contract StakingPool is Initializable, OwnableUpgradeable {
         if (stakes[newOwner] > 0) {
             selfStake += stakes[newOwner];
             stakes[newOwner] = 0;
+            stakers--;
         }
         emit OwnershipTransferred(oldOwner, newOwner);
     }
@@ -367,6 +368,7 @@ contract StakingPool is Initializable, OwnableUpgradeable {
         if (stakes[staker] > 0) {
             selfStake += stakes[staker];
             stakes[staker] = 0;
+            stakers--;
         }
 
     }
