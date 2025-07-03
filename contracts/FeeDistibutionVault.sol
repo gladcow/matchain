@@ -140,10 +140,16 @@ contract FeeDistributionVault is
     ) public view returns (uint256) {
         if (totalWeight == 0) revert TotalWeightIsZero();
 
-        for (uint256 i = 0; i < beneficiaries.length; i++) {
+        uint256 distributedAmount = 0;
+        for (uint256 i = 0; i < beneficiaries.length - 1; i++) {
+            uint256 share = (totalAmount * beneficiaries[i].weight) / totalWeight;
+            distributedAmount += share;
             if (beneficiaries[i].addr == beneficiaryAddress) {
-                return (totalAmount * beneficiaries[i].weight) / totalWeight;
+                return share;
             }
+        }
+        if (beneficiaries[beneficiaries.length - 1].addr == beneficiaryAddress) {
+            return totalAmount - distributedAmount;
         }
         return 0;
     }
