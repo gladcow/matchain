@@ -442,7 +442,12 @@ contract LiquidStakingPool is
         uint256 reservedBalance = flashPool + totalPendingClaims;
         uint256 availableForStaking = totalBalance > reservedBalance ? 
                                     totalBalance - reservedBalance : 0;
-
+        // If we received more than the original unstaked amount, the difference is rewards
+        if (availableForStaking > pendingMigration.amount) {
+            uint256 unbondingRewards = availableForStaking - pendingMigration.amount;
+            accumulatedFees += (unbondingRewards * lspFee) / 10000;
+        }
+        
         if (availableForStaking > 0) {
             stakingPool.stake(availableForStaking);
         }
