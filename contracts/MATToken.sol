@@ -60,7 +60,8 @@ contract MATToken is ERC20Upgradeable {
     function getCurrentBlockReward() public view returns (uint256) {
         if (totalEmitted >= MAX_SUPPLY) return 0;
         uint256 baseReward = REWARD_PER_THREE_BLOCKS / 3;
-        uint256 reward = baseReward >> currentHalvingPeriod;
+        uint256 actualPeriod = getHalvingPeriod(block.number);
+        uint256 reward = baseReward >> actualPeriod;
         uint256 remainingSupply = MAX_SUPPLY - totalEmitted;
         return reward > remainingSupply ? remainingSupply : reward;
     }
