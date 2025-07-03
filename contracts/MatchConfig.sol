@@ -31,7 +31,7 @@ contract MatchConfig is Initializable, OwnableUpgradeable {
             return;
         address oldValue = poolFactory;
         poolFactory = _poolFactory;
-        emit TokenChanged(oldValue, poolFactory);
+        emit PoolFactoryChanged(oldValue, poolFactory);
     }
 }
 
