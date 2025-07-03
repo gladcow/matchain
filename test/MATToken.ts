@@ -401,7 +401,6 @@ describe("MATToken", function () {
             // post-halving reward and verify it's exactly half
             const postHalvingReward = await token.getCurrentBlockReward();
             expect(postHalvingReward * 2n).closeTo(preHalvingReward, 10);   // Close enough
-            expect(await token.currentHalvingPeriod()).to.equal(1);
         });
 
         it("Should verify rewards distribution through multiple halving periods", async function () {
@@ -425,15 +424,11 @@ describe("MATToken", function () {
                 await token.rewardDistribution();
 
                 currentSupply = await token.totalEmitted();
-                const currentHalvingPeriod = await token.currentHalvingPeriod();
                 const rewardsInPeriod = currentSupply - supplyBeforePeriod;
 
                 // console.log(`\nHalving Period ${i + 1}:`);
                 // console.log(`Total Supply: ${ethers.formatEther(currentSupply)} MAT`);
                 // console.log(`Rewards in Period: ${ethers.formatEther(rewardsInPeriod)} MAT`);
-
-                // Verify halving period
-                expect(currentHalvingPeriod).to.equal(i + 1);
 
                 // Verify rewards are halved each period
                 if (previousRewardsInPeriod > 0) {
@@ -477,7 +472,6 @@ describe("MATToken", function () {
             // console.log("\nInitial State:");
             // console.log("Deployment Block:", (await token.deploymentBlock()).toString());
             // console.log("Current Block:", await ethers.provider.getBlockNumber());
-            // console.log("Current Halving Period:", (await token.currentHalvingPeriod()).toString());
             // console.log("Total Emitted:", ethers.formatEther(await token.totalEmitted()));
         
             // Test reward distribution in initial period (period 0)
@@ -506,7 +500,6 @@ describe("MATToken", function () {
                 totalEmitted: await token.totalEmitted(),
                 ownerBalance: await token.balanceOf(poolOwner1.address),
                 poolBalance: await token.balanceOf(pool.getAddress()),
-                halvingPeriod: await token.currentHalvingPeriod(),
                 blockNumber: await ethers.provider.getBlockNumber()
             };
         
@@ -542,15 +535,13 @@ describe("MATToken", function () {
             // console.log("Current Block:", currentBlock2);
             // console.log("Blocks Passed:", blocksPassed1.toString());
             // console.log("Expected Halving Period:", 
-            //     (await token.getHalvingPeriod(currentBlock2)).toString());
-        
+
             await token.rewardDistribution();
         
             const afterSecondDist = {
                 totalEmitted: await token.totalEmitted(),
                 ownerBalance: await token.balanceOf(poolOwner1.address),
                 poolBalance: await token.balanceOf(pool.getAddress()),
-                halvingPeriod: await token.currentHalvingPeriod()
             };
         
             // period 1 metrics
@@ -564,10 +555,7 @@ describe("MATToken", function () {
             // console.log("Rewards Per Block:", ethers.formatEther(period1BlockReward));
             // console.log("Owner Rewards:", ethers.formatEther(period1OwnerRewards));
             // console.log("Pool Rewards:", ethers.formatEther(period1PoolRewards));
-        
-            // check if halving occurred
-            expect(afterSecondDist.halvingPeriod).to.equal(1n);
-        
+
             // verify 50-50 split with tolerance
             const sumRewards1 = period1OwnerRewards + period1PoolRewards;
             const rewardsDifference1 = sumRewards1 > period1TotalRewards ?
@@ -582,14 +570,14 @@ describe("MATToken", function () {
             const blockRewardDiff = period1BlockReward > expectedHalvedBlockReward ?
                 period1BlockReward - expectedHalvedBlockReward :
                 expectedHalvedBlockReward - period1BlockReward;
-        
+
             // console.log("\nBlock Reward Comparison:");
             // console.log("Period 0 Block Reward:", ethers.formatEther(period0BlockReward));
             // console.log("Period 1 Block Reward:", ethers.formatEther(period1BlockReward));
             // console.log("Expected Halved Reward:", ethers.formatEther(expectedHalvedBlockReward));
             // console.log("Difference:", ethers.formatEther(blockRewardDiff));
             // console.log("Tolerance:", ethers.formatEther(tolerance));
-        
+
             expect(blockRewardDiff).to.be.lte(tolerance,
                 "Block rewards not halved correctly after first halving period");
         });
