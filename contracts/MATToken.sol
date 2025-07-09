@@ -111,12 +111,12 @@ contract MATToken is ERC20Upgradeable {
 
         uint256 nextHalving = getNextHalvingPeriodStart(_lastRewardDistributionBlock);
         uint256 nextStep = nextHalving > block.number ? block.number : nextHalving;
-        uint256 rewardAmount = getBlockReward(nextStep) * (nextStep - _lastRewardDistributionBlock);
+        uint256 rewardAmount = getBlockReward(_lastRewardDistributionBlock) * (nextStep - _lastRewardDistributionBlock);
         while (nextStep < block.number) {
             uint256 oldNextStep = nextStep;
             nextHalving = getNextHalvingPeriodStart(oldNextStep);
             nextStep = nextHalving > block.number ? block.number : nextHalving;
-            rewardAmount += getBlockReward(nextStep) * (nextStep - oldNextStep);
+            rewardAmount += getBlockReward(oldNextStep) * (nextStep - oldNextStep);
         }
 
         if (totalEmitted + rewardAmount > MAX_SUPPLY) {
