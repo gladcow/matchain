@@ -82,7 +82,6 @@ contract MATToken is ERC20Upgradeable {
 
         StakingPool[MAX_POOL_NUMBER] memory activePools;
         uint256 poolIndex;
-        uint256 totalStaked;
         for (uint256 i = 0; i < _pools.length; i++) {
             StakingPool pool = StakingPool(_pools[i]);
             if (!pool.active()) continue;
@@ -101,7 +100,6 @@ contract MATToken is ERC20Upgradeable {
             }
             if (j < MAX_POOL_NUMBER) {
                 activePools[j] = pool;
-                totalStaked += poolStake;
             }
         }
 
@@ -127,6 +125,12 @@ contract MATToken is ERC20Upgradeable {
         }
         
         require(rewardAmount > 0, "No rewards to distribute");
+
+        // calculate total stake of active pools
+        uint256 totalStaked;
+        for (uint256 i = 0; i < poolIndex; i++) {
+            totalStaked += activePools[i].totalStake();
+        }
 
         // Track total distributed amount
         uint256 totalDistributed;
