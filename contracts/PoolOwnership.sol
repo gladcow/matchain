@@ -65,16 +65,16 @@ contract PoolOwnership is ERC721 {
      * forwarded in {ERC721Receiver-onERC721Received} to contract recipients.
      */
     function _safeTransfer(address from, address to, uint256 tokenId, bytes memory data) internal virtual override {
-        super._safeTransfer(from,  to,  tokenId,  data);
         StakingPool(address(uint160(tokenId))).moveStakeToSelfStake(to);
+        super._safeTransfer(from,  to,  tokenId,  data);
     }
 
     /**
      * @dev See {ERC721-transferFrom}.
      */
     function transferFrom(address from, address to, uint256 tokenId) public virtual override {
-        super.transferFrom(from,  to,  tokenId);
         StakingPool(address(uint160(tokenId))).moveStakeToSelfStake(to);
+        super.transferFrom(from,  to,  tokenId);
     }
 
 }

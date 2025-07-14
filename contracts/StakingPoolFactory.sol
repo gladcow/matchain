@@ -52,7 +52,7 @@ contract StakingPoolFactory is Initializable {
 
     function generateSalt() internal returns (bytes32) {
         saltNonce++;
-        return keccak256(abi.encodePacked(blockhash(block.number), msg.sender, saltNonce));
+        return keccak256(abi.encodePacked(blockhash(block.number - 1), msg.sender, saltNonce));
     }
 
 }
