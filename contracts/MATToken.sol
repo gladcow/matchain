@@ -23,7 +23,7 @@ contract MATToken is ERC20Upgradeable {
     
     // Halving related state
     uint256 public totalEmitted;
-    uint256 public currentHalvingPeriod;
+    uint256 public currentHalvingPeriod; // is not used now
     uint256 public deploymentBlock;
 
     // reserve some gap for the future upgrades
@@ -59,11 +59,18 @@ contract MATToken is ERC20Upgradeable {
     */
     function getCurrentBlockReward() public view returns (uint256) {
         if (totalEmitted >= MAX_SUPPLY) return 0;
-        uint256 baseReward = REWARD_PER_THREE_BLOCKS / 3;
-        uint256 actualPeriod = getHalvingPeriod(block.number);
-        uint256 reward = baseReward >> actualPeriod;
+        uint256 reward = getBlockReward(block.number);
         uint256 remainingSupply = MAX_SUPPLY - totalEmitted;
         return reward > remainingSupply ? remainingSupply : reward;
+    }
+
+    /**
+    * @dev Returns reward according to halving schedule
+    */
+    function getBlockReward(uint256 blockNumber) public view returns (uint256) {
+        uint256 baseReward = REWARD_PER_THREE_BLOCKS / 3;
+        uint256 halvingPeriod = getHalvingPeriod(blockNumber);
+        return baseReward >> halvingPeriod;
     }
 
     /**
@@ -71,6 +78,13 @@ contract MATToken is ERC20Upgradeable {
     */
     function getHalvingPeriod(uint256 blockNumber) public view returns (uint256) {
         return (blockNumber - deploymentBlock) / BLOCKS_PER_HALVING;
+    }
+
+    /**
+    * @dev Returns nearest next halving period start
+    */
+    function getNextHalvingPeriodStart(uint256 blockNumber) internal view returns (uint256) {
+        return ((blockNumber - deploymentBlock) / BLOCKS_PER_HALVING + 1) * BLOCKS_PER_HALVING + deploymentBlock;
     }
 
     /**
@@ -95,21 +109,16 @@ contract MATToken is ERC20Upgradeable {
 
         require(poolIndex > 0, "No active pools");
 
-        // checking if we entered a new halving period
-        uint256 lastDistributionPeriod = getHalvingPeriod(_lastRewardDistributionBlock);
-        uint256 currentPeriod = getHalvingPeriod(block.number);
-        if (currentPeriod > lastDistributionPeriod) {
-            currentHalvingPeriod = currentPeriod;
+        uint256 nextHalving = getNextHalvingPeriodStart(_lastRewardDistributionBlock);
+        uint256 nextStep = nextHalving > block.number ? block.number : nextHalving;
+        uint256 rewardAmount = getBlockReward(_lastRewardDistributionBlock) * (nextStep - _lastRewardDistributionBlock);
+        while (nextStep < block.number) {
+            uint256 oldNextStep = nextStep;
+            nextHalving = getNextHalvingPeriodStart(oldNextStep);
+            nextStep = nextHalving > block.number ? block.number : nextHalving;
+            rewardAmount += getBlockReward(oldNextStep) * (nextStep - oldNextStep);
         }
 
-        uint256 blockReward = getCurrentBlockReward();
-        if (blockReward == 0) {
-            _lastRewardDistributionBlock = block.number;
-            return;
-        }
-
-        uint256 rewardAmount = blockReward * blocksPassed;
-        
         if (totalEmitted + rewardAmount > MAX_SUPPLY) {
             rewardAmount = MAX_SUPPLY - totalEmitted;
         }
