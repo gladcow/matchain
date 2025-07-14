@@ -46,7 +46,6 @@ contract FeeDistributionVault is
     error ZeroWeight();
     error NoBeneficiariesSet();
     error NoTokensToDistribute();
-    error TransferFailed();
     error IndexOutOfBounds();
     error TotalWeightIsZero();
     error DuplicateAddress();
