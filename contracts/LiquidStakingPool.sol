@@ -214,6 +214,8 @@ contract LiquidStakingPool is
         if (pendingMigration.amount > 0) revert StakingPaused();
         if (amount == 0) revert InsufficientAmount();
         uint256 stMATAmount = (amount * 1e18) / exchangeRate();
+        if (stMATAmount == 0) revert InsufficientAmount();
+
         if(!matToken.transferFrom(msg.sender, address(this), amount))
             revert TransferFailed();
         stakingPool.stake(amount);
