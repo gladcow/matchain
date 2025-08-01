@@ -5,7 +5,6 @@ import "./PoolOwnership.sol";
 import "@openzeppelin/contracts-upgradeable/access/OwnableUpgradeable.sol";
 import "@openzeppelin/contracts-upgradeable/proxy/utils/Initializable.sol";
 import {MATToken, MIN_POOL_SELFSTAKE} from "./MATToken.sol";
-import "hardhat/console.sol";
 
 uint256 constant MIN_LOCK_PERIOD_DAYS = 730; // 2 years
 uint256 constant MIN_VESTING_PERIOD_DAYS = 1095; // 3 years
@@ -167,7 +166,7 @@ contract StakingPool is Initializable, OwnableUpgradeable {
         if (msg.sender == owner()) {
             uint256 availableAmount = getAvailableSelfStake();
             require(
-                availableAmount >= amount * RATIO_PRECISION / ratio,
+                availableAmount >= amount,
                 "amount exceeds available vested amount"
             );
             require(selfStake >= amount * RATIO_PRECISION / ratio, "amount bigger than selfstake");
