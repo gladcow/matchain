@@ -21,7 +21,7 @@ async function updatePoolBeacon() {
     const PoolFactory = await ethers.getContractFactory("StakingPool");
     await upgrades.validateUpgrade(POOL_BEACON_ADDRESS, PoolFactory);
     const implAddress = await upgrades.prepareUpgrade(POOL_BEACON_ADDRESS, PoolFactory, {
-        kind: "beacon" // or "uups" depending on your proxy type
+        kind: "beacon"
     });
     console.log("New implementation address is ", implAddress);
 
