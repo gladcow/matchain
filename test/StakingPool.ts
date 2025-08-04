@@ -5,6 +5,7 @@ import { expect } from "chai";
 import hre from "hardhat";
 const { ethers, upgrades } = require("hardhat");
 import {StakingPool, MATToken, PoolOwnership, StakingPoolFactory, MatchConfig} from "../typechain-types";
+import {weiToHumanReadableString} from "hardhat/internal/util/wei-values";
 const { mine } = require("@nomicfoundation/hardhat-network-helpers");
 
 describe("StakingPool", function () {
@@ -626,6 +627,52 @@ describe("StakingPool", function () {
                 // checking remaining available amount
                 const remainingAvailable = await pool.getAvailableSelfStake();
                 expect(remainingAvailable).to.be.lt(actualAvailable);
+            });
+            it("Correect available unstakes with several delegators", async function () {
+                const { pool, token, poolOwner,  delegator1,  delegator2,  owner } = await loadFixture(deployFixture);
+
+                // make stakes
+                const stakeAmount = ethers.parseEther("20137")
+                await token.transfer(delegator1.address, stakeAmount);
+                await token.connect(delegator1).approve(pool.target, stakeAmount);
+                await pool.connect(delegator1).stake(stakeAmount);
+                const stakeAmount2 = ethers.parseEther("10137")
+                await token.transfer(delegator2.address, stakeAmount2);
+                await token.connect(delegator2).approve(pool.target, stakeAmount2);
+                await pool.connect(delegator2).stake(stakeAmount2);
+
+                // distribute some rewards
+                await mine(BLOCKS_PER_DAY * 200);
+                await token.rewardDistribution();
+
+                // make more stakes
+                await token.transfer(delegator1.address, stakeAmount);
+                await token.connect(delegator1).approve(pool.target, stakeAmount);
+                await pool.connect(delegator1).stake(stakeAmount);
+                await token.transfer(delegator2.address, stakeAmount2);
+                await token.connect(delegator2).approve(pool.target, stakeAmount2);
+                await pool.connect(delegator2).stake(stakeAmount2);
+
+                // distribute more rewards
+                await mine(BLOCKS_PER_DAY * 200);
+                await token.rewardDistribution();
+
+                // actual available after rewards
+                const actualAvailable = await pool.getAvailableSelfStake();
+                // all selfStake part besides 1_000_000 should be available
+                const selfStake = await pool.currentStake(poolOwner.address);
+                expect(actualAvailable).to.be.closeTo(selfStake - BigInt(1_000_000) * BigInt(10 ** 18), BigInt(1));
+                // attempting to withdraw part of available amount
+                const withdrawAmount = actualAvailable + BigInt(1000)  * BigInt(10 ** 18);
+                await expect(pool.connect(poolOwner).unstake(withdrawAmount))
+                    .to.be.revertedWith("amount exceeds available vested amount");
+                await expect(pool.connect(poolOwner).unstake(actualAvailable))
+                    .to.emit(pool, "Unstaked")
+                    .withArgs(poolOwner.address, actualAvailable);
+
+                // checking remaining available amount
+                const remainingAvailable = await pool.getAvailableSelfStake();
+                expect(remainingAvailable).to.be.closeTo(0, 2);
             });
         });
 
