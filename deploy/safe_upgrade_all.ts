@@ -21,6 +21,7 @@ const MATCHAIN_CHAINID = 698;
 async function proxyUpgradeTransaction(proxyAddress: string, factoryName: string,
                                        proxyType:string) :Promise<MetaTransactionData> {
     const factory = await ethers.getContractFactory(factoryName);
+    await upgrades.forceImport(proxyAddress,  factory);
     await upgrades.validateUpgrade(proxyAddress, factory);
     const implAddress = await upgrades.prepareUpgrade(proxyAddress, factory, {
         kind: proxyType // "transparent", "uups" or "beacon" depending on your proxy type
@@ -32,7 +33,7 @@ async function proxyUpgradeTransaction(proxyAddress: string, factoryName: string
         "function upgradeAndCall(address proxy, address newImplementation, bytes memory data)",
     ]);
     const upgradeData = upgradeIface.encodeFunctionData("upgradeAndCall",
-        [MATCHCONFIG_ADDRESS, implAddress, '0x']);
+        [proxyAddress, implAddress, '0x']);
     const safeTransactionData: MetaTransactionData = {
         to: adminAddress,
         data: upgradeData,
@@ -42,13 +43,13 @@ async function proxyUpgradeTransaction(proxyAddress: string, factoryName: string
     return safeTransactionData;
 }
 
-async function updateMatchConfig(): Promise<void> {
+async function updateAll(): Promise<void> {
     if (!MATCHCONFIG_ADDRESS) { throw new Error("MATCHCONFIG_ADDRESS not set"); }
     if (!MATTOKEN_ADDRESS) { throw new Error("MATTOKEN_ADDRESS not set"); }
     if (!POOLFACTORY_ADDRESS) { throw new Error("POOLFACTORY_ADDRESS not set"); }
     if (!POOL_BEACON_ADDRESS) { throw new Error("POOL_BEACON_ADDRESS not set"); }
-    if (!VAULT_ADDRESS) { throw new Error("VAULT_ADDRESS not set"); }
-    if (!LSP_ADDRESS) { throw new Error("LSP_ADDRESS not set"); }
+//    if (!VAULT_ADDRESS) { throw new Error("VAULT_ADDRESS not set"); }
+//    if (!LSP_ADDRESS) { throw new Error("LSP_ADDRESS not set"); }
     if (!SAFE_ADDRESS) { throw new Error("SAFE_ADDRESS not set"); }
     if (!SAFE_PROPOSER_PRIVATE_KEY) { throw new Error("SAFE_PROPOSER_PRIVATE_KEY not set"); }
 
@@ -56,31 +57,31 @@ async function updateMatchConfig(): Promise<void> {
     console.log("POOLFACTORY_ADDRESS", POOLFACTORY_ADDRESS);
     console.log("MATTOKEN_ADDRESS", MATTOKEN_ADDRESS);
     console.log("POOL_BEACON_ADDRESS", POOL_BEACON_ADDRESS);
-    console.log("VAULT_ADDRESS", VAULT_ADDRESS);
-    console.log("LSP_ADDRESS", LSP_ADDRESS);
+    // console.log("VAULT_ADDRESS", VAULT_ADDRESS);
+    // console.log("LSP_ADDRESS", LSP_ADDRESS);
 
     const safeTransactionData = [
         await proxyUpgradeTransaction(MATCHCONFIG_ADDRESS, "MatchConfig", "transparent"),
         await proxyUpgradeTransaction(POOLFACTORY_ADDRESS, "StakingPoolFactory", "transparent"),
         await proxyUpgradeTransaction(MATTOKEN_ADDRESS, "MATToken", "transparent"),
         await proxyUpgradeTransaction(POOL_BEACON_ADDRESS, "StakingPool", "beacon"),
-        await proxyUpgradeTransaction(VAULT_ADDRESS, "FeeDistributionVault", "transparent"),
-        await proxyUpgradeTransaction(LSP_ADDRESS, "LiquidStakingPool", "transparent"),
+  //      await proxyUpgradeTransaction(VAULT_ADDRESS, "FeeDistributionVault", "transparent"),
+  //      await proxyUpgradeTransaction(LSP_ADDRESS, "LiquidStakingPool", "transparent"),
     ];
-    const FeeVaultFactory = await ethers.getContractFactory("FeeDistributionVault");
-    const vault = await FeeVaultFactory.attach(VAULT_ADDRESS) as FeeDistributionVault;
-    // check beneficiary and update if required
-    const [addresses,  _] = await vault.getAllBeneficiaries();
-    if (addresses.length == 1) {
-        const setBenefeciariesData = vault.interface.encodeFunctionData("setBeneficiaries",
-            [[addresses[0], ADDITIONAL_BENEFICIARY_ADDRESS], [80, 20]]);
-        const transaction: MetaTransactionData = {
-                to: vault.target.toString(),
-                data: setBenefeciariesData,
-                value: "0"
-            };
-        safeTransactionData.push(transaction);
-    }
+ //   const FeeVaultFactory = await ethers.getContractFactory("FeeDistributionVault");
+ //   const vault = await FeeVaultFactory.attach(VAULT_ADDRESS) as FeeDistributionVault;
+ //   // check beneficiary and update if required
+ //   const [addresses,  _] = await vault.getAllBeneficiaries();
+ //   if (addresses.length == 1) {
+ //       const setBenefeciariesData = vault.interface.encodeFunctionData("setBeneficiaries",
+ //           [[addresses[0], ADDITIONAL_BENEFICIARY_ADDRESS], [80, 20]]);
+ //       const transaction: MetaTransactionData = {
+ //               to: vault.target.toString(),
+ //               data: setBenefeciariesData,
+ //               value: "0"
+ //           };
+ //       safeTransactionData.push(transaction);
+ //   }
 
     const protocolKit = await Safe.init({
         provider: network.config.url,
@@ -115,7 +116,7 @@ async function updateMatchConfig(): Promise<void> {
     console.log("Transaction batch was proposed. Go to your Safe wallet and confirm them.");
 }
 
-updateMatchConfig()
+updateAll()
     .then(() => process.exit(0))
     .catch(error => {
         console.error(error);
