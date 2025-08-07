@@ -48,8 +48,8 @@ async function updateAll(): Promise<void> {
     if (!MATTOKEN_ADDRESS) { throw new Error("MATTOKEN_ADDRESS not set"); }
     if (!POOLFACTORY_ADDRESS) { throw new Error("POOLFACTORY_ADDRESS not set"); }
     if (!POOL_BEACON_ADDRESS) { throw new Error("POOL_BEACON_ADDRESS not set"); }
-//    if (!VAULT_ADDRESS) { throw new Error("VAULT_ADDRESS not set"); }
-//    if (!LSP_ADDRESS) { throw new Error("LSP_ADDRESS not set"); }
+    if (!VAULT_ADDRESS) { throw new Error("VAULT_ADDRESS not set"); }
+    if (!LSP_ADDRESS) { throw new Error("LSP_ADDRESS not set"); }
     if (!SAFE_ADDRESS) { throw new Error("SAFE_ADDRESS not set"); }
     if (!SAFE_PROPOSER_PRIVATE_KEY) { throw new Error("SAFE_PROPOSER_PRIVATE_KEY not set"); }
 
@@ -57,31 +57,31 @@ async function updateAll(): Promise<void> {
     console.log("POOLFACTORY_ADDRESS", POOLFACTORY_ADDRESS);
     console.log("MATTOKEN_ADDRESS", MATTOKEN_ADDRESS);
     console.log("POOL_BEACON_ADDRESS", POOL_BEACON_ADDRESS);
-    // console.log("VAULT_ADDRESS", VAULT_ADDRESS);
-    // console.log("LSP_ADDRESS", LSP_ADDRESS);
+    console.log("VAULT_ADDRESS", VAULT_ADDRESS);
+    console.log("LSP_ADDRESS", LSP_ADDRESS);
 
     const safeTransactionData = [
         await proxyUpgradeTransaction(MATCHCONFIG_ADDRESS, "MatchConfig", "transparent"),
         await proxyUpgradeTransaction(POOLFACTORY_ADDRESS, "StakingPoolFactory", "transparent"),
         await proxyUpgradeTransaction(MATTOKEN_ADDRESS, "MATToken", "transparent"),
         await proxyUpgradeTransaction(POOL_BEACON_ADDRESS, "StakingPool", "beacon"),
-  //      await proxyUpgradeTransaction(VAULT_ADDRESS, "FeeDistributionVault", "transparent"),
-  //      await proxyUpgradeTransaction(LSP_ADDRESS, "LiquidStakingPool", "transparent"),
+        await proxyUpgradeTransaction(VAULT_ADDRESS, "FeeDistributionVault", "transparent"),
+        await proxyUpgradeTransaction(LSP_ADDRESS, "LiquidStakingPool", "transparent"),
     ];
- //   const FeeVaultFactory = await ethers.getContractFactory("FeeDistributionVault");
- //   const vault = await FeeVaultFactory.attach(VAULT_ADDRESS) as FeeDistributionVault;
- //   // check beneficiary and update if required
- //   const [addresses,  _] = await vault.getAllBeneficiaries();
- //   if (addresses.length == 1) {
- //       const setBenefeciariesData = vault.interface.encodeFunctionData("setBeneficiaries",
- //           [[addresses[0], ADDITIONAL_BENEFICIARY_ADDRESS], [80, 20]]);
- //       const transaction: MetaTransactionData = {
- //               to: vault.target.toString(),
- //               data: setBenefeciariesData,
- //               value: "0"
- //           };
- //       safeTransactionData.push(transaction);
- //   }
+    const FeeVaultFactory = await ethers.getContractFactory("FeeDistributionVault");
+    const vault = await FeeVaultFactory.attach(VAULT_ADDRESS) as FeeDistributionVault;
+    // check beneficiary and update if required
+    const [addresses,  _] = await vault.getAllBeneficiaries();
+    if (addresses.length == 1) {
+    const setBenefeciariesData = vault.interface.encodeFunctionData("setBeneficiaries",
+       [[addresses[0], ADDITIONAL_BENEFICIARY_ADDRESS], [80, 20]]);
+    const transaction: MetaTransactionData = {
+           to: vault.target.toString(),
+           data: setBenefeciariesData,
+           value: "0"
+       };
+    safeTransactionData.push(transaction);
+    }
 
     const protocolKit = await Safe.init({
         provider: network.config.url,
